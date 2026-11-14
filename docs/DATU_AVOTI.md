@@ -251,3 +251,20 @@ pārbaudītas].
 | climate-indices | 3.0.0 | BSD |
 | xclim | 0.62.0 | Apache-2.0 |
 | pyet | 1.5.0 | MIT |
+
+## 7c posms — CHMv2 attēlu datumi (2026-11-12 … 2026-11-14)
+
+- **CHMv2 metadati (Meta / WRI)** — `s3://dataforgood-fb-data/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/<quadkey>.geojson`
+  (tā pati datu kopa un licence kā CHMv2 flīzēm, CC BY 4.0, norāde augstāk).
+  - Saturs: poligoni (EPSG:4326) ar vienu lauku `acq_date` = ievades attēla novērojuma datums [P: datu kopas
+    piezīmju grāmatiņa `facebookresearch/dinov3`, `notebooks/chmv2_dataset_exploration.ipynb`, atvērta 2026-11-12;
+    lauka nosaukums pārbaudīts visos 182 failos].
+  - Lejupielādētas 182 z10 flīzes ar Latvijas analīzes šūnām: kopā 1,25 GB, lielākais fails 16,3 MB. Katrs fails
+    rasterizēts (4096 × 4096) un **izdzēsts**; saglabāti tikai rastri `cache/rm/chm_dates/` (21 MB) un šūnu datumi
+    `output/rm7c_chm/dates/` (34 MB). Nekas no tā nav git.
+  - Rezultāts: 17 101 809 šūnām datums zināms; datumi 2006-04-24 … 2019-09-28 [P, RM_7c §2].
+  - Labojums 6a ierakstam: Kalsnavas flīzē `1201223023` ir 5 datumi (2015-06-01 … 2019-05-21), ne tikai 2018.
+- **Raksts:** Brandt, J., Yi, S., Tolan, J. u. c. (2026). CHMv2: Improvements in Global Canopy Height Mapping using
+  DINOv3. arXiv:2603.06382. [N: atvērts tikai kopsavilkums; par attēlu datumiem tajā nekas nav teikts]
+- **Serveris (tikai lasīšana):** `sar`, `df`, `du`, `docker` izvades 2026-11-12 un 2026-11-14 — apraksts RM_7c §6;
+  nekas nav lejupielādēts vai mainīts.

@@ -744,8 +744,8 @@ MODEL_STYLE_7B = {"random": ("nejaušs", "#9a9890", ":"), "dist_t1": ("tikai 620
                   "A_mono": ("A spiediens", S1, "-"), "B_mono": ("B + audze", S3, "-"),
                   "B_chm_mono": ("B + CHMv2", "#8a5cd1", "-"), "C_mono": ("C + klimats", S2, "-")}
 MODEL_STYLE_7C = {"LR": ("stiprā bāzlīnija (LR)", INK, "-"), "B_mono": ("B + audze", S3, "-"),
-                  "B_chm_mono": ("B + CHMv2 (7b, ar noplūdi)", "#c3a9ec", "--"),
-                  "B_chm_clean_mono": ("B + CHMv2, tikai attēls < t", "#8a5cd1", "-")}
+                  "B_chm_mono": ("B + CHMv2 (7b)", "#c3a9ec", "--"),
+                  "B_chm_clean_mono": ("B + CHMv2, tikai attēls < t (sakrīt ar 7b)", "#8a5cd1", ":")}
 SENS_STYLE_7B = {"LR": ("stiprā bāzlīnija (LR)", INK, "-"), "A_mono": ("A", S1, "-"),
                  "A_mono_yw": ("A, vienāds gadu svars", "#86b6ef", "--"), "A_mono_rel": ("A, relatīvais spiediens", "#86b6ef", ":"),
                  "C_mono": ("C", S2, "-"), "C_mono_yw": ("C, vienāds gadu svars", "#f3a27f", "--"),
@@ -869,21 +869,20 @@ def region_metrics(reg: pd.DataFrame, path: Path) -> Path:
     return path
 
 
-def chm_leak(rule: pd.DataFrame, diag: pd.DataFrame, path: Path, low_gt5: float, first_year: int = 2020) -> Path:
-    """Stage 7c: CHMv2 leakage check. (a) share of cells whose CHM image is from a year >= t; (b) share of open
-    cells (share above 5 m < low_gt5) in positives and other cells, all label years; (c) the same for t >= 2020 split
-    by image year < t / >= t; (d) median of the 90th height percentile, same split."""
+def chm_leak(rule: pd.DataFrame, diag: pd.DataFrame, path: Path, low_gt5: float, first_year: int = 2020,
+             min_rows: int = 50) -> Path:
+    """Stage 7c: CHMv2 leakage check, label years 2013-2024 (CHM is a model feature only from `first_year`).
+    (a) share of cells whose CHM image is from a year >= t; (b) share of open cells (share above 5 m < low_gt5) in
+    positives and other cells, all images; (c) open cells and (d) mean height, split by image year < t / >= t
+    (points with fewer than `min_rows` sample rows are not drawn)."""
     col = {"visas šūnas": S1, "pārējās": S1, "pozitīvās": S2, "pozitīvās, jaunie perēkļi": S3}
-    fig, axes = plt.subplots(2, 2, figsize=(11, 7.6), dpi=200, layout="constrained")
+    fig, axes = plt.subplots(2, 2, figsize=(11, 7.6), dpi=200, layout="constrained", sharex=True)
     ax = axes[0, 0]
-    r = rule[rule["year"] >= first_year]
-    for g in ("visas šūnas", "pozitīvās", "pozitīvās, jaunie perēkļi"):
-        s = r[r["group"] == g]
+    for g in ("visas šūnas", "pozitīvās"):
+        s = rule[rule["group"] == g]
         ax.plot(s["year"], 100 * s["share_after"], "-o", ms=4, color=col[g], label=g)
-    ax.set_title("(a) CHM attēls uzņemts gadā ≥ t (pazīme gadā t nav atļauta)", loc="left", fontsize=8)
+    ax.set_title("(a) CHM attēls uzņemts gadā ≥ t (pazīme gadā t nebūtu atļauta)", loc="left", fontsize=8)
     ax.set_ylabel("% no grupas (ar izlases svariem)")
-    ax.set_ylim(0, None)
-    ax.legend(fontsize=7)
     ax = axes[0, 1]
     a = diag[diag["image"] == "visi"]
     for g in ("pārējās", "pozitīvās", "pozitīvās, jaunie perēkļi"):
@@ -891,22 +890,24 @@ def chm_leak(rule: pd.DataFrame, diag: pd.DataFrame, path: Path, low_gt5: float,
         ax.plot(s["year"], 100 * s["share_open"], "-o", ms=4, color=col[g], label=g)
     ax.set_title(f"(b) atklātas šūnas (virs 5 m < {100 * low_gt5:.0f} % šūnas), visi attēli", loc="left", fontsize=8)
     ax.set_ylabel("% no grupas")
-    ax.set_ylim(0, None)
-    ax.legend(fontsize=7)
-    d = diag[(diag["year"] >= first_year) & (diag["image"] != "visi") & (diag["group"] != "pozitīvās, jaunie perēkļi")]
-    for ax, (c, lab, sc) in zip(axes[1], (("share_open", "% no grupas", 100.0), ("chm_p90_median", "m", 1.0))):
+    d = diag[(diag["image"] != "visi") & (diag["group"] != "pozitīvās, jaunie perēkļi") & (diag["rows"] >= min_rows)]
+    for ax, (c, lab, sc) in zip(axes[1], (("share_open", "% no grupas", 100.0), ("chm_mean", "m", 1.0))):
         for g in ("pārējās", "pozitīvās"):
-            for im, ls in (("attēls < t", "-"), ("attēls ≥ t", "--")):
+            for im, ls, mk in (("attēls < t", "-", "o"), ("attēls ≥ t", "--", "s")):
                 s = d[(d["group"] == g) & (d["image"] == im)]
-                ax.plot(s["year"], sc * s[c], ls, marker="o", ms=4, color=col[g], label=f"{g}, {im}")
+                ax.plot(s["year"], sc * s[c], ls, marker=mk, ms=4, color=col[g], label=f"{g}, {im}",
+                        markerfacecolor=col[g] if ls == "-" else SURF)
         ax.set_ylabel(lab)
-        ax.set_ylim(0, None)
-        ax.legend(fontsize=7)
-    axes[1, 0].set_title("(c) atklātas šūnas pēc attēla laika", loc="left", fontsize=8)
-    axes[1, 1].set_title("(d) augstuma 90. procentiles mediāna pēc attēla laika", loc="left", fontsize=8)
-    for ax in axes.ravel():
         ax.set_xlabel("etiķetes gads t")
+    axes[1, 0].set_title("(c) atklātas šūnas pēc attēla laika", loc="left", fontsize=8)
+    axes[1, 1].set_title("(d) vidējais augstums pēc attēla laika", loc="left", fontsize=8)
+    for ax in axes.ravel():
+        ax.set_ylim(0, None)
+        ax.axvline(first_year - 0.5, color=INK2, lw=0.8, ls=":")
+        ax.legend(fontsize=7)
         ax.xaxis.get_major_locator().set_params(integer=True)
+    axes[0, 0].annotate(f"CHM modelī tikai t ≥ {first_year}", (first_year - 0.4, 0.55), xycoords=("data", "axes fraction"),
+                        fontsize=7, color=INK2)
     fig.suptitle("7c: CHMv2 noplūdes pārbaude (7b izlase, galvenās etiķetes)", x=0.01, ha="left", fontsize=10, fontweight="bold")
     fig.savefig(path)
     plt.close(fig)

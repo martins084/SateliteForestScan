@@ -1580,7 +1580,7 @@ def models_latvia(config: Path = ConfigArg,
                                           title_suffix=" (B pret B + CHMv2)", ci_unit="20 km blokiem")}
     else:
         figs = {"bchm_clean": viz.model_metrics(met, fdir / "rm7c_metrikas_bchm_clean.png", style=viz.MODEL_STYLE_7C,
-                                                title="7c Latvija", title_suffix=" (CHMv2 bez noplūdes)", ci_unit="20 km blokiem")}
+                                                title="7c Latvija", title_suffix=" (CHMv2 pēc attēla datuma noteikuma)", ci_unit="20 km blokiem")}
     info = {"part": part, "rows": len(d), "blocks": int(d["block"].nunique()), "test_years": test_years, "n_boot": nb,
             "seconds": round(time.time() - t_start, 1), "variants": M.VARIANTS7B, "mono": M.MONO7B, "hgb": mc.hgb,
             "seed": mc.seed, "n_folds": mc.n_folds, "new_focus_m": mc.new_focus_m, "totals_620_ha": totals}

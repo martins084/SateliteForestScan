@@ -5,6 +5,9 @@ commiti ir veikti pirms jebkura 7b modeļa palaišanas. Šeit ziņoti **visi** r
 vai izvēlēts pēc testa rezultātiem. **B_chm** aprēķināts 2026-11-12, kad CHMv2 Latvijai bija pabeigts (§8); pārējie
 rezultāti ir no 2026-11-10 un nav mainīti.
 
+**Papildinājums 2026-11-14:** CHMv2 attēlu datumi ir pārbaudīti (RM_7c). Visi Latvijas attēli ir no 2006.–2019. gada,
+tātad §8 minētā noplūdes riska testa gados 2021–2024 nav; B_chm skaitļi paliek spēkā. Pāris B_chm − LR ir RM_7c §5.
+
 Skaitļi ir no `output/rm7b_modeli/tables` (nav git). Formāts: vērtība [95 % TI]. TI aprēķināts ar klasteru
 bootstrap pa 20 km blokiem, 999 atkārtojumi. Pāru starpībām lietoti tie paši atkārtojumi; **trekns** = TI neietver 0.
 Marķējums: [P] — pārbaudīts dati/kods; [N] — mana interpretācija.
