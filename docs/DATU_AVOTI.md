@@ -268,3 +268,16 @@ pārbaudītas].
   DINOv3. arXiv:2603.06382. [N: atvērts tikai kopsavilkums; par attēlu datumiem tajā nekas nav teikts]
 - **Serveris (tikai lasīšana):** `sar`, `df`, `du`, `docker` izvades 2026-11-12 un 2026-11-14 — apraksts RM_7c §6;
   nekas nav lejupielādēts vai mainīts.
+
+## 8a posms — 2025. gada riska kartes prototips (2026-11-14)
+
+- **LVM GEO brīvpieejas servisi** (`www.lvmgeo.lv/dati/tabmenu-two/brivpieejas-wms-wfs-servisi`): vektordatu WMS
+  `https://geoserver.lvmgeo.lv/wmsvector62531a9bfcfa4015856924e94076a179`, slānis `damage` „Bojājumu teritorijas
+  (LVM)“. Lietots **tikai pārbaudei** (GetCapabilities, GetLegendGraphic, 9 GetMap vienā 10 km logā (1 ar kļūdu), 3 neveiksmīgi
+  GetFeatureInfo). Nekas nav saglabāts datu krātuvē. Licence servisam nav nosaukta; `Fees` / `AccessConstraints` =
+  NONE [P]. Sīkāk RM_8a §1.
+- **LVM_BOJAJUMI** Wayback kopija (5a) — tā pati; gads 2025 (reģistrācijas līdz 2025-04-27) lietots kā nepilna gada
+  etiķetes.
+- **VMD MVR** (5a arhīvi, 2026-10) — tikai kartes maska; nodaļas izpakotas pa vienai uz laiku un izdzēstas.
+- **EFDA** — pārbaudīts, ka v3.0.0 (2026-09-13) ir jaunākā Zenodo versija (beidzas 2024) [P: Zenodo API].
+- Jaunu lejupielāžu nav.

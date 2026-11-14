@@ -1862,6 +1862,350 @@ def chm_leak(config: Path = ConfigArg, low_gt5: float = typer.Option(0.2, help="
     _metadata(cfg, "chm_leak", info)
 
 
+@app.command("features-year")
+def features_year(config: Path = ConfigArg, year: int = typer.Option(2025, help="feature year t (inputs <= t-1)"),
+                  limit: int = typer.Option(0, help="process at most N new blocks")):
+    """Stage 8a (user 2026-11-14; PLANS 2.27; laptop): feature rows of ONE year t for every 20 km Latvia block with
+    the 6b code (`FIO.year_rows`), without CHMv2 (merged later from chm-latvia). Labels of year t are LVM 620
+    polygons with DISTRBYEAR = t in `lvm.damage` (2025: Wayback copy, registrations until 2025-04-27 = partial year).
+    Output <run_dir>/blocks/y<t>_<x0>_<y0>.nc; resumable; exit 5 if any feature reads a year >= t."""
+    import time
+
+    import xarray as xr
+
+    from . import features_io as FIO
+    from . import models as M
+
+    cfg = load_config(config)
+    fc = cfg.features
+    if fc.chm:
+        raise typer.BadParameter("features-year runs without CHMv2: set features.chm: false")
+    if fc.years[1] < year:
+        raise typer.BadParameter(f"features.years must reach {year} (labels of year t are read for t <= years[1])")
+    bdir, ldir = cfg.run_dir / "blocks", cfg.run_dir / "logs"
+    for d in (bdir, ldir):
+        d.mkdir(parents=True, exist_ok=True)
+    blocks = FIO.latvia_blocks(cfg)
+    climate = FIO.climate_table(fc.climate_dir)
+    cols = ["cell_id", "label", "confidence", "in_set"] + M.PRESSURE + M.STAND7B
+    log = ldir / f"features_y{year}.jsonl"
+    done = 0
+    for k, b in enumerate(blocks):
+        out = bdir / f"y{year}_{int(b[0])}_{int(b[1])}.nc"
+        if out.exists():
+            continue
+        if limit and done >= limit:
+            break
+        t0 = time.time()
+        bc = cfg.model_copy(update={"features": fc.model_copy(update={"block_3059": list(b)})})
+        inp, ctx, chm, _ = FIO.block_context(bc, climate)
+        tab, used = FIO.year_rows(bc, inp, ctx, chm, year)
+        max_off = max(max(v) - year for v in used.values())
+        if max_off >= 0:
+            typer.echo(f"STOP: leakage in block {b}, year {year}: {used}")
+            raise typer.Exit(5)
+        tab = tab[cols]
+        ds = xr.Dataset({c: ("row", tab[c].to_numpy()) for c in cols},
+                        attrs={"source": fc.source, "block_3059": str(list(b)), "year": year, "k": k})
+        tmp = out.with_suffix(".part")
+        tmp.unlink(missing_ok=True)
+        ds.to_netcdf(tmp, engine="h5netcdf", encoding={c: {"zlib": True, "complevel": 4} for c in cols})
+        tmp.replace(out)
+        rec = {"time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "k": k, "block_3059": list(b),
+               "rows": len(tab), "positives": int(tab["label"].sum()),
+               "positives_in_set": int(tab.loc[tab["in_set"] == 1, "label"].sum()), "max_offset": max_off,
+               "seconds": round(time.time() - t0, 1)}
+        with log.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(rec) + "\n")
+        typer.echo(json.dumps(rec))
+        done += 1
+        del inp, ctx, tab, ds
+    n_done = sum((bdir / f"y{year}_{int(b[0])}_{int(b[1])}.nc").exists() for b in blocks)
+    typer.echo(f"blocks done: {n_done} / {len(blocks)}")
+    _metadata(cfg, f"features_y{year}", {"blocks": len(blocks), "done": n_done, "year": year})
+
+
+@app.command("forecast")
+def forecast(config: Path = ConfigArg, year: int = typer.Option(2025, help="forecast year t"),
+             n_jobs: int = typer.Option(4, help="parallel bootstrap evaluations"),
+             n_boot: int = typer.Option(0, help="override n_boot (smoke test only)")):
+    """Stage 8a (user 2026-11-14; PLANS 2.27): fit B_chm_mono and LR once on the 7b sample (2013..t-1, main labels),
+    score every analysis cell of year t (features-year + CHMv2), evaluate on a 7b-style weighted test sample of year t
+    (partial-year labels), risk classes by percentile among the scored cells, GeoTIFF (EFDA 30 m grid) and the cell
+    table for the MVR aggregate. Classes: 1 top 1 %, 2 1-5 %, 3 5-10 %, 4 rest, 5 LVM 620 polygon in the same cell in
+    t-1 (not scored), 6 EFDA disturbance t-5..t-1 (in_set = 0, not scored), 0 outside the analysis set."""
+    import time
+
+    import xarray as xr
+    from joblib import Parallel, delayed
+
+    from . import features_io as FIO
+    from . import models as M
+    from .efda import layer
+
+    cfg = load_config(config)
+    mc = cfg.models
+    tdir, fdir, rdir = cfg.run_dir / "tables", cfg.run_dir / "figures", cfg.run_dir / "map"
+    for d in (tdir, fdir, rdir):
+        d.mkdir(parents=True, exist_ok=True)
+    nb = n_boot or mc.n_boot
+    t_start = time.time()
+    chm = pd.concat([xr.open_dataset(f, engine="h5netcdf").to_dataframe() for f in sorted(Path(mc.chm_dir).glob("chm_*.nc"))])
+    chm = chm.drop_duplicates("cell_id").set_index("cell_id")
+    # --- training: 7b sample, main labels, all years < t
+    with xr.open_dataset(mc.sample, engine="h5netcdf") as ds:
+        d = ds.to_dataframe().reset_index(drop=True)
+    d = d[(d["same_t1"] == 0) & (d["year"] < year)].reset_index(drop=True)
+    d = d.join(chm, on="cell_id")
+    for c in M.CHM:
+        d.loc[d["year"] < cfg.features.chm_from_year, c] = np.nan
+    feats = M.VARIANTS7B["B_chm_mono"]
+    m_b = M.fit(d, feats, mc.hgb, mc.seed, M.MONO7B)
+    m_lr = M.fit_lr(d)
+    train = {"rows": len(d), "positives": int(d["label"].sum()), "years": [int(d["year"].min()), int(d["year"].max())],
+             "feats": m_b.feats_, "seconds_fit": round(time.time() - t_start, 1)}
+    typer.echo(json.dumps(train))
+    del d
+    # --- score every analysis cell of year t
+    blocks = FIO.latvia_blocks(cfg)
+    rng = np.random.default_rng(mc.seed + year)
+    cells, smp = [], []
+    for k, b in enumerate(blocks):
+        with xr.open_dataset(cfg.run_dir / "blocks" / f"y{year}_{int(b[0])}_{int(b[1])}.nc", engine="h5netcdf") as ds:
+            g = ds.to_dataframe().reset_index(drop=True)
+        g = g.join(chm, on="cell_id")
+        g["same_t1"] = (g["p620_dist_t1"] == 0).astype(np.uint8)
+        g["block"] = np.int16(k)
+        sc = (g["in_set"] == 1) & (g["same_t1"] == 0)
+        g["p_bchm"] = np.nan
+        g["p_lr"] = np.nan
+        if sc.any():
+            g.loc[sc, "p_bchm"] = M.score(m_b, g[sc])
+            g.loc[sc, "p_lr"] = M.score_lr(m_lr, g[sc])
+        cells.append(g[["cell_id", "block", "label", "in_set", "same_t1", "p620_dist_t1", "p_bchm", "p_lr"]].astype(
+            {"label": np.uint8, "in_set": np.uint8, "p620_dist_t1": np.float32, "p_bchm": np.float32, "p_lr": np.float32}))
+        s = g[sc]
+        if len(s):                                    # test sample: same rule as latvia-sample, stratum same_t1 = 0
+            smp.append(M.sample_stratum(s[["label", "block", "p620_dist_t1", "p_bchm", "p_lr"]], mc.neg_ratio, mc.neg_floor, rng))
+    al = pd.concat(cells, ignore_index=True)
+    del cells
+    test = pd.concat(smp, ignore_index=True)
+    test["new"] = test["p620_dist_t1"] > mc.new_focus_m
+    # --- evaluation (partial-year labels)
+    y, g_, w = test["label"].to_numpy(), test["block"].to_numpy(), test["w"].to_numpy(np.float64)
+    tasks = []
+    for sub, m in (("visi", np.ones(len(test), bool)), ("jaunie", test["new"].to_numpy())):
+        for mod, col in (("LR", "p_lr"), ("B_chm_mono", "p_bchm")):
+            tasks.append(({"year": year, "subset": sub, "model": mod}, "ev", (y[m], test[col].to_numpy()[m], None, g_[m], w[m])))
+        tasks.append(({"year": year, "subset": sub, "base": "LR", "model": "B_chm_mono"}, "pd",
+                      (y[m], test["p_lr"].to_numpy()[m], test["p_bchm"].to_numpy()[m], g_[m], w[m])))
+
+    def one(kind, yy, a, bb, gg, ww):
+        return M.evaluate(yy, a, gg, nb, mc.seed + year, ww) if kind == "ev" else M.paired_diff(yy, a, bb, gg, nb, mc.seed + year, w=ww)
+    res = Parallel(n_jobs=n_jobs)(delayed(one)(kind, *p) for _, kind, p in tasks)
+    met = pd.DataFrame([keys | r for (keys, kind, _), r in zip(tasks, res) if kind == "ev"])
+    pair = pd.DataFrame([keys | r for (keys, kind, _), r in zip(tasks, res) if kind == "pd"])
+    met.round(6).to_csv(tdir / f"rm8a_metrics_{year}.csv", index=False)
+    pair.round(6).to_csv(tdir / f"rm8a_paired_{year}.csv", index=False)
+    # --- percentiles and classes among the scored cells
+    sc = al["p_bchm"].notna().to_numpy()
+    pct, cls = M.risk_classes(al["p_bchm"].to_numpy(), al["in_set"].to_numpy(), al["same_t1"].to_numpy())
+    al["pct"], al["cls"] = pct, cls
+    thr = {f"top{q}": float(np.nanpercentile(al.loc[sc, "p_bchm"], 100 - q)) for q in (1, 5, 10)}
+    # --- GeoTIFF on the EFDA 30 m grid (bounding box of the analysis cells)
+    with rasterio.open(layer(cfg.efda.main, "agent")) as s:
+        tf, width = s.transform, s.width
+    row, col = np.divmod(al["cell_id"].to_numpy(np.int64), width)
+    r0, c0 = int(row.min()), int(col.min())
+    H, W = int(row.max()) - r0 + 1, int(col.max()) - c0 + 1
+    b1 = np.zeros((H, W), np.uint8)
+    b2 = np.full((H, W), 65535, np.uint16)
+    b1[row - r0, col - c0] = cls
+    b2[row[sc] - r0, col[sc] - c0] = np.round(pct[sc] * 100).astype(np.uint16)
+    out_tif = rdir / f"risks_{year}_B_chm_mono.tif"
+    prof = {"driver": "GTiff", "dtype": "uint16", "count": 2, "width": W, "height": H, "crs": "EPSG:3035",
+            "transform": tf * rasterio.Affine.translation(c0, r0), "compress": "deflate", "tiled": True,
+            "blockxsize": 512, "blockysize": 512, "predictor": 2}
+    with rasterio.open(out_tif.with_suffix(".part.tif"), "w", **prof) as o:
+        o.write(b1.astype(np.uint16), 1)
+        o.write(b2, 2)
+        o.set_band_description(1, "klase: 1 top 1 %, 2 1-5 %, 3 5-10 %, 4 parejie, 5 620 sunā t-1, 6 EFDA t-5..t-1, 0 ārpus")
+        o.set_band_description(2, "procentile x 100 starp vērtētajām šūnām (65535 = nav vērtēta)")
+        o.update_tags(model="B_chm_mono", year=str(year), plans="2.27", thresholds=json.dumps(thr))
+    out_tif.with_suffix(".part.tif").replace(out_tif)
+    np.save(rdir / f"class_{year}.npy", b1)
+    (rdir / f"class_{year}_grid.json").write_text(json.dumps({"r0": r0, "c0": c0, "H": H, "W": W, "width": width,
+                                                              "transform": list(tf)[:6]}), encoding="utf-8")
+    cell_out = rdir / f"cells_{year}.nc"
+    xr.Dataset({c: ("row", al[c].to_numpy()) for c in ("cell_id", "block", "label", "same_t1", "p620_dist_t1", "p_bchm", "p_lr", "pct", "cls")}).to_netcdf(
+        cell_out, engine="h5netcdf", encoding={c: {"zlib": True, "complevel": 4} for c in ("cell_id", "block", "label", "same_t1", "p620_dist_t1", "p_bchm", "p_lr", "pct", "cls")})
+    # --- summaries
+    cs = al.groupby("cls").agg(cells=("cell_id", "size"), pos=("label", "sum")).reset_index()
+    newpos = al[(al["label"] == 1) & (al["p620_dist_t1"] > mc.new_focus_m)].groupby("cls").size()
+    cs["pos_new"] = cs["cls"].map(newpos).fillna(0).astype(int)
+    cs["ha"] = cs["cells"] * 0.09
+    cs.to_csv(tdir / f"rm8a_classes_{year}.csv", index=False)
+    newm = sc & (al["label"] == 1).to_numpy() & (al["p620_dist_t1"] > mc.new_focus_m).to_numpy()
+    pb = pd.DataFrame({"block": np.arange(len(blocks))})
+    pb["pos_new"] = pb["block"].map(al[newm].groupby("block").size()).fillna(0).astype(int)
+    pb["pos"] = pb["block"].map(al[sc & (al["label"] == 1).to_numpy()].groupby("block").size()).fillna(0).astype(int)
+    pb["x0"], pb["y0"] = [blocks[k][0] for k in pb["block"]], [blocks[k][1] for k in pb["block"]]
+    pb.sort_values("pos_new", ascending=False).to_csv(tdir / f"rm8a_blocks_newpos_{year}.csv", index=False)
+    info = {"year": year, "train": train, "test_rows": len(test), "test_pos": int(y.sum()), "test_new_pos": int(test.loc[test["new"], "label"].sum()),
+            "cells": len(al), "scored": int(sc.sum()), "positives_scored": int(al.loc[sc, "label"].sum()),
+            "thresholds_p": thr, "n_boot": nb, "tif": str(out_tif), "seconds": round(time.time() - t_start, 1),
+            "tif_shape": [H, W]}
+    (tdir / f"rm8a_info_{year}.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+    typer.echo(json.dumps({k: v for k, v in info.items() if k != "train"}))
+    typer.echo(met[["subset", "model", "ap_ratio", "ap_ratio_lo", "ap_ratio_hi", "hit10", "hit5"]].round(3).to_string(index=False))
+    typer.echo(cs.to_string(index=False))
+    _metadata(cfg, f"forecast_{year}", {k: v for k, v in info.items() if k != "train"})
+
+
+@app.command("forecast-mvr")
+def forecast_mvr(config: Path = ConfigArg, year: int = typer.Option(2025, help="forecast year t"),
+                 mvr_dir: Path = typer.Option(Path("cache/vmd_mvr"), help="folder with the 5 MVR .7z archives (data.gov.lv 2026-10)"),
+                 min_spruce: float = typer.Option(4.0, help="mask: spruce (species 3, 15) tenths in s10-s14 / k10-k14 >= this"),
+                 min_age: float = typer.Option(40.0, help="mask: A10 (age of the dominant species) >= this")):
+    """Stage 8a (user 2026-11-14; PLANS 2.27): mean 2025 risk per CURRENT MVR stand (MASK only, never a feature).
+    Mask: ZKAT = 10 (stand), spruce tenths >= min_spruce, A10 >= min_age (thresholds [N]). A 30 m cell belongs to the
+    stand containing its centre. Archives are read one nodala at a time with the Windows tar.exe (libarchive) into a
+    temporary folder that is deleted after each nodala. Output <run_dir>/map/nogabali_<t>.gpkg (EPSG:3059) and
+    <run_dir>/tables/rm8a_mvr_<t>.csv (per nodala)."""
+    import shutil
+    import subprocess
+    import time
+
+    import geopandas as gpd
+    import pyogrio
+    import xarray as xr
+    from rasterio.features import rasterize
+    from rasterio.windows import Window, from_bounds
+
+    from .efda import layer
+
+    cfg = load_config(config)
+    rdir, tdir = cfg.run_dir / "map", cfg.run_dir / "tables"
+    tar = r"C:\Windows\System32\tar.exe"
+    with xr.open_dataset(rdir / f"cells_{year}.nc", engine="h5netcdf") as ds:
+        cells = ds[["cell_id", "p_bchm", "pct", "cls", "label", "p620_dist_t1"]].to_dataframe().set_index("cell_id")
+    with rasterio.open(layer(cfg.efda.main, "agent")) as s:
+        tf, width, height = s.transform, s.width, s.height
+    out = rdir / f"nogabali_{year}.gpkg"
+    out.unlink(missing_ok=True)
+    tmp = cfg.run_dir / "mvr_tmp"
+    cols = ["kadastrs", "kvart", "nog", "anog", "zkat", "a10"] + [f"{a}{i}" for i in range(10, 15) for a in ("s", "k")]
+    recs = []
+    for arc in sorted(Path(mvr_dir).glob("*.7z")):
+        members = subprocess.run([tar, "-tf", str(arc)], capture_output=True, text=True, check=True).stdout.split()
+        for shp in sorted(m for m in members if m.endswith(".shp")):
+            t0 = time.time()
+            stem = shp[:-4]
+            shutil.rmtree(tmp, ignore_errors=True)
+            tmp.mkdir(parents=True)
+            parts = [stem + e for e in (".shp", ".shx", ".dbf", ".prj", ".cpg") if stem + e in members]
+            subprocess.run([tar, "-xf", str(arc), "-C", str(tmp)] + parts, check=True)
+            g = pyogrio.read_dataframe(tmp / shp, columns=cols)
+            n_all = len(g)
+            num = lambda c: pd.to_numeric(g[c], errors="coerce")  # noqa: E731
+            spruce = sum(np.where(num(f"s{i}").isin([3, 15]), num(f"k{i}").fillna(0), 0) for i in range(10, 15))
+            g["egle_k"] = spruce.astype(np.float32)
+            g["a10"] = num("a10")
+            m = (num("zkat") == 10) & (g["egle_k"] >= min_spruce) & (g["a10"] >= min_age)
+            g = g[m.to_numpy()].reset_index(drop=True)
+            shutil.rmtree(tmp, ignore_errors=True)
+            rec = {"archive": arc.name, "nodala": Path(stem).name, "stands": n_all, "stands_mask": len(g)}
+            if len(g):
+                g = g.to_crs(3035)
+                w = from_bounds(*g.total_bounds, transform=tf)
+                r0, c0 = max(int(np.floor(w.row_off)), 0), max(int(np.floor(w.col_off)), 0)
+                r1, c1 = min(int(np.ceil(w.row_off + w.height)) + 1, height), min(int(np.ceil(w.col_off + w.width)) + 1, width)
+                win = Window(c0, r0, c1 - c0, r1 - r0)
+                idx = rasterize(((geom, i + 1) for i, geom in enumerate(g.geometry)), out_shape=(r1 - r0, c1 - c0),
+                                transform=rasterio.windows.transform(win, tf), fill=0, dtype="int32")
+                rr, cc = np.nonzero(idx)
+                cid = (rr + r0).astype(np.int64) * width + (cc + c0)
+                j = cells.reindex(cid)
+                j["stand"] = idx[rr, cc] - 1
+                j = j[j["cls"].notna()]
+                sc = j[j["pct"].notna()]
+                agg = pd.DataFrame({"n_cells": j.groupby("stand").size()})
+                agg["n_scored"] = sc.groupby("stand").size()
+                agg["p_mean"] = sc.groupby("stand")["p_bchm"].mean()
+                agg["pct_mean"] = sc.groupby("stand")["pct"].mean()
+                agg["share_top10"] = (sc["pct"] >= 90).groupby(sc["stand"]).mean()
+                agg["n_focus_t1"] = (j["cls"] == 5).groupby(j["stand"]).sum()
+                agg["n_disturbed"] = (j["cls"] == 6).groupby(j["stand"]).sum()
+                agg["pos_2025_cells"] = (j["label"] == 1).groupby(j["stand"]).sum()
+                agg = agg.fillna({"n_scored": 0}).astype({"n_scored": int})
+                pm = agg["pct_mean"]
+                agg["klase"] = np.select([pm >= 99, pm >= 95, pm >= 90, pm.notna()], [1, 2, 3, 4], default=0).astype(np.uint8)
+                o = g.loc[agg.index, ["kadastrs", "kvart", "nog", "anog", "a10", "egle_k", "geometry"]].join(agg)
+                o["nodala"] = Path(stem).name
+                o = gpd.GeoDataFrame(o, geometry="geometry", crs=3035).to_crs(3059)
+                pyogrio.write_dataframe(o, out, layer="nogabali", append=out.exists())
+                rec |= {"stands_lvm": len(o), "stands_scored": int((o["n_scored"] > 0).sum()), "cells": int(o["n_cells"].sum()),
+                        "ha_mask_lvm": round(float(o.to_crs(3059).area.sum() / 1e4))}
+            rec["seconds"] = round(time.time() - t0, 1)
+            recs.append(rec)
+            typer.echo(json.dumps(rec))
+    shutil.rmtree(tmp, ignore_errors=True)
+    r = pd.DataFrame(recs)
+    r.to_csv(tdir / f"rm8a_mvr_{year}.csv", index=False)
+    info = {"stands_all": int(r["stands"].sum()), "stands_mask": int(r["stands_mask"].sum()),
+            "stands_lvm": int(r.get("stands_lvm", pd.Series(dtype=float)).sum()), "min_spruce": min_spruce, "min_age": min_age,
+            "gpkg": str(out), "gpkg_mb": round(out.stat().st_size / 2 ** 20, 1) if out.exists() else 0}
+    typer.echo(json.dumps(info))
+    _metadata(cfg, f"forecast_mvr_{year}", info)
+
+
+@app.command("forecast-figures")
+def forecast_figures(config: Path = ConfigArg, year: int = typer.Option(2025, help="forecast year t")):
+    """Stage 8a (PLANS 2.27): (1) Latvia class map, (2) close-up with the year's LVM 620 polygons, (3) the same window
+    with the MVR mask stands (mean percentile). Close-up = the 20 km block with the most positive new-focus cells of
+    year t (rule fixed in PLANS 2.27 before any result)."""
+    import geopandas as gpd
+    from pyproj import Transformer
+
+    from . import features_io as FIO
+    from . import lvm as LV
+    from . import viz
+    from .efda import country_regions
+
+    cfg = load_config(config)
+    rdir, tdir, fdir = cfg.run_dir / "map", cfg.run_dir / "tables", cfg.run_dir / "figures"
+    fdir.mkdir(parents=True, exist_ok=True)
+    cls = np.load(rdir / f"class_{year}.npy")
+    gj = json.loads((rdir / f"class_{year}_grid.json").read_text(encoding="utf-8"))
+    a, _, c, _, e, f = gj["transform"]
+    x0, y1 = c + gj["c0"] * a, f + gj["r0"] * e
+    extent = (x0, x0 + gj["W"] * a, y1 + gj["H"] * e, y1)
+    outline = country_regions(cfg.boundaries).to_crs(3035).dissolve()
+    figs = {"overview": viz.risk_overview(cls, extent, outline, fdir / f"rm8a_karte_{year}.png", year)}
+    pb = pd.read_csv(tdir / f"rm8a_blocks_newpos_{year}.csv").sort_values(["pos_new", "block"], ascending=[False, True])
+    k = int(pb.iloc[0]["block"])
+    b = FIO.latvia_blocks(cfg)[k]
+    xs, ys = Transformer.from_crs(3059, 3035, always_xy=True).transform([b[0], b[2], b[0], b[2]], [b[1], b[1], b[3], b[3]])
+    bx = (min(xs), max(xs), min(ys), max(ys))
+    c0, c1 = int((bx[0] - x0) / a), int(np.ceil((bx[1] - x0) / a))
+    r0, r1 = int((y1 - bx[3]) / -e), int(np.ceil((y1 - bx[2]) / -e))
+    sub = cls[r0:r1, c0:c1]
+    ext = (x0 + c0 * a, x0 + c1 * a, y1 + r1 * e, y1 + r0 * e)
+    dmg = LV.load_damage(cfg.lvm, bbox=(b[0], b[1], b[2], b[3]))
+    polys = dmg[(dmg["subtype"] == cfg.lvm.stem_pest) & ~dmg["empty"] & (dmg["year"] == year)].to_crs(3035)
+    name = f"bloks {k} (LKS-92 {int(b[0])}, {int(b[1])}; {int(pb.iloc[0]['pos_new'])} pozitīvās jauno perēkļu šūnas {year})"
+    figs["closeup"] = viz.risk_closeup(sub, ext, polys, fdir / f"rm8a_tuvplans_{year}.png", year,
+                                       f"Riska klases {year}, {name}; melns — LVM 620 {year}. g. reģistrācijas")
+    gp = rdir / f"nogabali_{year}.gpkg"
+    if gp.exists():
+        st = gpd.read_file(gp, bbox=(b[0], b[1], b[2], b[3])).to_crs(3035)
+        figs["stands"] = viz.stands_closeup(st, ext, polys, fdir / f"rm8a_nogabali_{year}.png", year,
+                                            f"MVR maskas nogabali (ZKAT 10, egle ≥ 4/10, A10 ≥ 40), vidējā riska procentile {year}; {name}")
+    (tdir / f"rm8a_closeup_{year}.json").write_text(json.dumps({"block": k, "block_3059": list(b), "polygons": len(polys)}), encoding="utf-8")
+    for n, p in figs.items():
+        typer.echo(f"{n}: {p}")
+
+
 @app.command("models-pilot")
 def models_pilot(config: Path = ConfigArg, spatial: bool = typer.Option(True, help="also spatial-tile folds")):
     """Stage 7a (user 2026-11-05): baselines + HistGradientBoosting variants A / B / B_chm / C on the PILOT block,

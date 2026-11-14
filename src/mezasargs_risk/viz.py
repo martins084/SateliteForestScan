@@ -3,6 +3,7 @@ go to separate panels."""
 
 from __future__ import annotations
 
+import textwrap
 from pathlib import Path
 
 import geopandas as gpd
@@ -912,3 +913,107 @@ def chm_leak(rule: pd.DataFrame, diag: pd.DataFrame, path: Path, low_gt5: float,
     fig.savefig(path)
     plt.close(fig)
     return path
+
+
+# --- stage 8a (user 2026-11-14; PLANS 2.27): 2025 risk map prototype -----------------------------------------------
+
+RISK_CLASSES = [(1, "augšējie 1 %", "#7a1010"), (2, "1–5 %", "#d0342c"), (3, "5–10 %", "#f39b5f"),
+                (4, "pārējās vērtētās", "#efe9dc"), (5, "620 poligons šajā šūnā 2024 (nevērtē)", "#5b3f8c"),
+                (6, "EFDA traucējums 2020–2024 (nevērtē)", "#a9a8a2")]
+
+
+def _risk_cmap():
+    from matplotlib.colors import BoundaryNorm, ListedColormap
+
+    cols = [SURF] + [c for _, _, c in RISK_CLASSES]
+    return ListedColormap(cols), BoundaryNorm(np.arange(-0.5, 7.5), 7)
+
+
+def _class_legend(ax, extra=None):
+    from matplotlib.patches import Patch
+
+    h = [Patch(facecolor=c, edgecolor=AXIS, lw=0.4, label=lab) for _, lab, c in RISK_CLASSES]
+    if extra:
+        h += extra
+    ax.legend(handles=h, loc="lower left", fontsize=7, frameon=True, facecolor=SURF, edgecolor=AXIS)
+
+
+def risk_overview(cls: np.ndarray, extent: tuple, outline, path: Path, year: int, factor: int = 3) -> Path:
+    """Whole-Latvia class map. Downsampled by `factor` (3 -> 90 m): each output pixel shows the HIGHEST-risk class
+    among its factor x factor cells (priority 1 > 2 > 3 > 5 > 4 > 6), which overstates the top classes slightly."""
+    prio = np.array([99, 0, 1, 2, 4, 3, 5], np.uint8)            # class -> priority (lower wins), 0 = none
+    inv = np.array([1, 2, 3, 5, 4, 6], np.uint8)
+    H, W = (cls.shape[0] // factor) * factor, (cls.shape[1] // factor) * factor
+    p = prio[cls[:H, :W]].reshape(H // factor, factor, W // factor, factor).min(axis=(1, 3))
+    small = np.where(p == 99, 0, inv[np.minimum(p, 5)]).astype(np.uint8)
+    cmap, norm = _risk_cmap()
+    fig, ax = plt.subplots(figsize=(11, 7.2), dpi=220, layout="constrained")
+    ax.imshow(small, cmap=cmap, norm=norm, extent=extent, interpolation="nearest")
+    outline.boundary.plot(ax=ax, color=INK2, lw=0.5)
+    ax.set_axis_off()
+    ax.set_title(f"MežaSargs prototips: mizgraužu (LVM 620) riska klases {year}. gadam, LVM zeme — B_chm_mono\n"
+                 f"klases pēc procentiles starp vērtētajām šūnām; {30 * factor} m pikselī rādīta augstākā klase no 3 × 3 šūnām",
+                 loc="left", fontsize=8)
+    _class_legend(ax)
+    fig.savefig(path)
+    plt.close(fig)
+    return path
+
+
+def risk_closeup(cls: np.ndarray, extent: tuple, polys, path: Path, year: int, title: str) -> Path:
+    """Full-resolution class map of one window with the year's LVM 620 polygons (outlines) on top."""
+    from matplotlib.lines import Line2D
+
+    cmap, norm = _risk_cmap()
+    fig, ax = plt.subplots(figsize=(8.6, 8.2), dpi=220, layout="constrained")
+    ax.imshow(cls, cmap=cmap, norm=norm, extent=extent, interpolation="nearest")
+    if len(polys):
+        polys.boundary.plot(ax=ax, color=INK, lw=0.6)
+    ax.set_xlim(extent[0], extent[1])
+    ax.set_ylim(extent[2], extent[3])
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    ax.set_title("\n".join(textwrap.wrap(title, 105)), loc="left", fontsize=8)
+    _class_legend(ax, [Line2D([], [], color=INK, lw=0.8, label=f"LVM 620 poligoni {year} (līdz 2025-04-27)")])
+    _scalebar(ax, extent)
+    fig.savefig(path)
+    plt.close(fig)
+    return path
+
+
+def stands_closeup(stands, extent: tuple, polys, path: Path, year: int, title: str) -> Path:
+    """MVR mask stands of one window coloured by the mean risk percentile, the year's LVM 620 polygons on top."""
+    from matplotlib.lines import Line2D
+
+    fig, ax = plt.subplots(figsize=(8.6, 8.2), dpi=220, layout="constrained")
+    s = stands[stands["pct_mean"].notna()]
+    s.plot(ax=ax, column="pct_mean", cmap=SEQ, vmin=50, vmax=100, linewidth=0.1, edgecolor=AXIS, legend=True,
+           legend_kwds={"label": "vidējā procentile nogabalā (vērtētās šūnas)", "shrink": 0.6})
+    n = stands[stands["pct_mean"].isna()]
+    if len(n):
+        n.plot(ax=ax, color="#d8d6cf", linewidth=0.1, edgecolor=AXIS)
+    if len(polys):
+        polys.boundary.plot(ax=ax, color=INK, lw=0.6)
+    ax.set_xlim(extent[0], extent[1])
+    ax.set_ylim(extent[2], extent[3])
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    ax.set_title("\n".join(textwrap.wrap(title, 105)), loc="left", fontsize=8)
+    ax.legend(handles=[Line2D([], [], color=INK, lw=0.8, label=f"LVM 620 poligoni {year} (līdz 2025-04-27)"),
+                       Line2D([], [], color="#d8d6cf", lw=6, label="maskas nogabals bez vērtētām šūnām")],
+              loc="lower left", fontsize=7, frameon=True, facecolor=SURF, edgecolor=AXIS)
+    _scalebar(ax, extent)
+    fig.savefig(path)
+    plt.close(fig)
+    return path
+
+
+def _scalebar(ax, extent, km: int = 2):
+    x0 = extent[0] + 0.04 * (extent[1] - extent[0])
+    y0 = extent[3] - 0.05 * (extent[3] - extent[2])
+    ax.plot([x0, x0 + km * 1000], [y0, y0], color=INK, lw=2)
+    ax.text(x0 + km * 500, y0 + 0.012 * (extent[3] - extent[2]), f"{km} km", ha="center", fontsize=7)

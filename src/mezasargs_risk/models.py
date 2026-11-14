@@ -241,3 +241,23 @@ def sample_stratum(g: pd.DataFrame, ratio: float, floor: int, rng) -> pd.DataFra
     n = min(len(neg), max(int(round(ratio * len(pos))), floor))
     take = neg.iloc[np.sort(rng.choice(len(neg), n, replace=False))] if n < len(neg) else neg
     return pd.concat([pos.assign(w=np.float32(1.0)), take.assign(w=np.float32(len(neg) / max(len(take), 1)))])
+
+
+# --- stage 8a (user 2026-11-14; PLANS 2.27): risk classes of the forecast map ----------------------------------------
+
+def risk_classes(p: np.ndarray, in_set: np.ndarray, same_t1: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Percentile (0..100, highest risk = 100; ties share the LOWEST rank, so a tied group never inflates a top class)
+    of the scored cells (p finite) and the class:
+    1 top 1 %, 2 1-5 %, 3 5-10 %, 4 rest, 5 LVM 620 polygon in the same cell in t-1 (not scored), 6 EFDA disturbance
+    t-5..t-1 (in_set = 0, not scored). Every cell is equal area (30 m), so a percentile is an area share."""
+    from scipy.stats import rankdata
+
+    p = np.asarray(p, np.float64)
+    sc = np.isfinite(p)
+    pct = np.full(len(p), np.nan, np.float32)
+    n = int(sc.sum())
+    if n:
+        pct[sc] = (100.0 * (rankdata(p[sc], method="min") - 1) / max(n - 1, 1)).astype(np.float32)
+    cls = np.select([~sc & (np.asarray(in_set) == 0), ~sc & (np.asarray(same_t1) == 1), pct >= 99, pct >= 95, pct >= 90],
+                    [6, 5, 1, 2, 3], default=4).astype(np.uint8)
+    return pct, cls
