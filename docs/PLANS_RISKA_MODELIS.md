@@ -731,3 +731,69 @@ platības; 95 % TI ar klasteru bootstrap pa 20 km blokiem (999), pāra starpība
 - **Galvenais:** jaunie perēkļi (`p620_dist_t1` > 500 m). Visas šūnas ziņo līdzās, kā 7b.
 
 Nekas cits netiek palaists (nav telpiskās validācijas, jutīgumu, reģionu, permutācijas nozīmīguma).
+
+## 2.27 8a — 2025. gada riska kartes prototips: iepriekšēja reģistrācija (lietotājs, 2026-11-14)
+
+Ierakstīts un iekomitēts **pirms** jebkura 8a aprēķina (pazīmes 2025. gadam, modeļi, karte). Pēc tam neko nepievieno
+un neizvēlas pēc 2025. gada rezultātiem; RM_8a ziņo visu šeit uzskaitīto. Visi aprēķini laptopā (lietotājs:
+serverī neko jaunu nepalaiž).
+
+**Lietotāja lēmumi pēc 7c (2026-11-14).**
+- **B_chm_mono** (spiediens + audze + CHMv2) ir galvenais modelis.
+- Ierobežojumi, kas paliek spēkā:
+  - CHMv2 attēls 15,6 % šūnu ir no 2016. gada vai agrāk (0,7 % no 2006. gada), tātad augstums tur ir novecojis;
+  - B_chm ieguvums pret B_mono pieaug pa gadiem (+0,35 → +0,88 PR-AUC / pozitīvo daļa jaunajos perēkļos) un nav
+    izskaidrots (garāka apmācība ar CHM vai bojājumu koncentrācija augstās audzēs — dati nenošķir);
+  - CHM ir statisks (attēli ≤ 2019) un noveco; prognozei nākotnē tas kļūst vecāks.
+
+**Dati.**
+- Apmācība: 7b izlase (`sample_7b.nc`), gadi 2013–2024, **galvenās etiķetes** (šūnas ar 620 poligonu tajā pašā šūnā
+  gadā t−1 ārā), + CHMv2 30 m agregāti kā 7b (`chm_from_year` 2020; attēli ≤ 2019 < t visiem gadiem ≥ 2020, 7c).
+- Prognozes gads **t = 2025**: pazīmes visām analīzes šūnām (iekšējais bloks ∩ EFDA mežs ∩ LVM zeme, 205 bloki) ar to
+  pašu kodu kā 6b (`features_io.year_rows`), tikai no datiem ≤ 2024: LVM 620 Wayback (2025-04-27), EFDA v3.0
+  (≤ 2024), HRL 2018, Picea 2018–2020, CHMv2. Noplūdes sargs kā 6b: apstājas, ja kāda pazīme lasa gadu ≥ 2025.
+- **2025. gada etiķetes:** LVM 620 poligoni ar `DISTRBYEAR` = 2025 tajā pašā Wayback kopijā — **nepilns gads**,
+  reģistrācijas līdz 2025-04-27 (5 248 poligoni Latvijā). Etiķešu likums kā 6b (3 × 3 apakššūnas / centrs).
+  Šīs reģistrācijas pārsvarā ir ziemā un pavasarī, tātad lielākoties 2024. gada sezonas bojājumi, kas reģistrēti
+  2025. gadā [N]. Vērtējums tāpēc nav pilnā 2025. gada vērtējums; tas tiek skaidri atzīmēts visur.
+- Dzīvajā LVM GEO WMS ir arī vēlākas reģistrācijas, bet tikai kā kartes attēls (8a A punkts); tās **netiek** lietotas.
+
+**Modeļi** (fit vienreiz uz visiem gadiem 2013–2024; parametri, monotonie ierobežojumi un sēkla kā 2.25):
+- **B_chm_mono** (galvenais);
+- **LR** — stiprā bāzlīnija (log attālumi līdz 620 t−1 un t−2..t−3).
+
+**Vērtēšana 2025** (kā 2.25):
+- testa izlase no 2025. gada rindām ar to pašu likumu kā 7b (bloks × slānis `p620_dist_t1` = 0 / > 0; visas
+  pozitīvās, negatīvās min(N, max(10 × pozitīvās, 200)), svars N / n), sēkla 20261105 + 2025 [N]; galvenās etiķetes
+  (slānis `p620_dist_t1` = 0 ārā), `in_set` = 1;
+- metrikas: PR-AUC / pozitīvo daļa, trāpījumi un lift augšējos 5 % un 10 % platības; **galvenā — jaunie perēkļi**
+  (`p620_dist_t1` > 500 m), līdzās visas šūnas;
+- 95 % TI: klasteru bootstrap pa 20 km blokiem, 999; pāris **B_chm_mono − LR** uz tiem pašiem atkārtojumiem.
+
+**Karte 2025.**
+- Vērtētās šūnas: visas analīzes šūnas 2025 ar `in_set` = 1 un `p620_dist_t1` > 0 (tās pašas, ko modelis vērtē).
+  Pārējās kartē ir atsevišķas klases, nevis risks:
+  - „620 poligons šajā šūnā 2024“ (`p620_dist_t1` = 0 — esošs perēklis, galvenais modelis to nevērtē);
+  - „EFDA traucējums 2020–2024“ (`in_set` = 0, nesen cirsts / traucēts).
+- Riska klases pēc B_chm_mono varbūtības procentiles **starp visām vērtētajām šūnām Latvijā** (katra šūna 30 m, tātad
+  procentile = platības daļa): augšējie 1 %, 1–5 %, 5–10 %, pārējie.
+- Izvade (nav git): GeoTIFF EPSG:3035 uz EFDA 30 m režģa — 1. kanāls klase (uint8), 2. kanāls procentile × 100
+  (uint16).
+- **Agregāts pa MVR nogabaliem:** pašreizējais MVR (data.gov.lv 2026-10) **tikai kā maska**, ne kā pazīme
+  (2.24). Šūna pieder nogabalam pēc centra. Masku sliekšņi ir mani [N]:
+  - mežaudze (`ZKAT` = 10);
+  - egle sastāvā ≥ 4/10 (`s10–s14` ∈ {3, 15}, summa `k10–k14`);
+  - valdošās sugas vecums `A10` ≥ 40 gadi.
+- Katram maskas nogabalam uz LVM zemes: vērtēto šūnu skaits, vidējā varbūtība, vidējā procentile, augšējo 10 % šūnu
+  daļa; klase pēc vidējās procentiles ar tiem pašiem sliekšņiem. GeoPackage (nav git).
+- Maskas atruna: MVR ir pēc 2025. gada sanitārajām cirtēm, tāpēc nogabali, kas 2025.–2026. gadā nocirsti bojājuma
+  dēļ, maskā var trūkt. Tas ietekmē tikai attēlojumu, ne vērtējumu (vērtējums ir uz 30 m šūnām bez maskas).
+- **PNG:**
+  1. visa Latvija — riska klases;
+  2. tuvplāns — riska klases un 2025. gada 620 poligoni virsū;
+  3. tas pats tuvplāns — nogabalu vidējā procentile.
+  Tuvplāna izvēles likums (iepriekš, lai neizvēlētos pēc izskata): 20 km bloks ar visvairāk 2025. gada pozitīvajām
+  jauno perēkļu šūnām [N].
+
+**Nav darīts 8a:** 2026./2027. gada karte (tikai plāns), jauni modeļi vai varianti, sliekšņu pielāgošana pēc 2025.
+gada rezultātiem.
