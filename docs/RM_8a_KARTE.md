@@ -18,8 +18,9 @@ pa 20 km blokiem, 999 atkārtojumi; **trekns** = TI neietver 0. Marķējums: [P]
    - **jaunajos perēkļos** (galvenā kopa) aina ir jaukta: B_chm_mono trāpa vairāk augšējos 10 % platības
      (54,9 % pret 48,2 %, +6,6 pp, TI neietver 0), bet tā PR-AUC / pozitīvo daļa ir **būtiski zemāka** nekā LR
      (7,46 pret 11,94; −4,49 [−7,93…−2,10]). Augšējos 5 % tie statistiski neatšķiras (+0,6 [−3,4…4,5] pp).
-   - Tas atšķiras no 7c gada 2024 (tur B_chm − LR jaunajos perēkļos +1,06 PR-AUC). Iemesls nav zināms; viens
-     kandidāts ir tas, ka 2025. gada janvāra–aprīļa reģistrācijas nav tipisks gads (§2.3) [N].
+   - Tas atšķiras no 7c gada 2024 (tur B_chm − LR jaunajos perēkļos +1,06 PR-AUC). **Atvērts jautājums**
+     (lietotāja lēmums 2026-11-14): nepilns gads un ziemas reģistrācijas, tāpēc tālāk netiek interpretēts, līdz būs
+     pilni LVM dati (§2.3).
 3. **Karte 2025:** 15,7 milj. vērtētu šūnu (1,41 milj. ha); augšējie 10 % = 141 000 ha. Augšējās 10 % platības
    ietver 55 % no 2025. gada vērtētajām pozitīvajām šūnām. Augšējā 1 % klasē nonāk tikai 30 no 20 479 vērtētajām
    jauno perēkļu pozitīvajām šūnām — šī klase ir gandrīz tikai pie esošajiem perēkļiem (§3).
@@ -112,18 +113,16 @@ Testa izlase 2025 pēc 7b likuma: 586 470 rindas, 52 599 pozitīvās, no tām 20
 | **jaunie perēkļi** | **−4,49 [−7,93…−2,10]** | +0,6 [−3,4…4,5] | **+6,6 [3,0…9,8]** |
 | visas šūnas | **+1,69 [1,27…2,23]** | **+4,8 [2,8…6,5]** | **+6,9 [4,6…9,1]** |
 
-### 2.3 Interpretācija [N]
+### 2.3 Atvērts jautājums: jaunie perēkļi 2025
 
-- **Nepilns gads.** Etiķetes ir tikai janvāra–aprīļa reģistrācijas. Mizgraužu bojājumus ziemā un pavasarī reģistrē
-  pēc iepriekšējās sezonas, tātad tie lielākoties ir 2024. gada vasaras uzbrukumi, kas reģistrēti 2025. gadā. Pilnais
-  2025. gads var izskatīties citādi.
-- **Jaunie perēkļi: kāpēc LR PR-AUC ir augstāks** (aprakstoši, nav reģistrēts). Jauno perēkļu šūnu augšējais 1 % pēc
-  LR satur 21,8 % no jauno perēkļu pozitīvajām, pēc B_chm_mono — 14,3 %. Vidējais attālums līdz 2024. gada
-  perēkļiem šiem augšējiem 1 % abiem ir ~700 m, tātad atšķirību nerada vienkārši tuvums. LR ranžē pēc diviem
-  attālumiem (t−1 un t−2..t−3); iespējams, ka 2025. gada agrās reģistrācijas vairāk saistītas ar vecākiem
-  perēkļiem, bet tas nav pārbaudīts.
-- **Ko tas nozīmē kartei:** platības izvēlei (augšējie 10 %) B_chm_mono joprojām ir labāks par LR gan visās šūnās,
-  gan jaunajos perēkļos. Visstingrākajai prioritizācijai jaunajos perēkļos (augšējie 1–5 %) priekšrocības nav.
+**Lietotāja lēmums (2026-11-14):** 2025. gada jauno perēkļu rezultātu tālāk neinterpretē. Etiķetes ir nepilns gads
+(janvāris–aprīlis, pārsvarā ziemas reģistrācijas pēc iepriekšējās sezonas). Jautājums paliek atvērts, līdz būs pilni
+LVM dati; tad vērtējumu atkārto ar to pašu PLANS 2.27 likumu.
+
+Fakti, kas jau ir aprēķināti (bez interpretācijas) [P]:
+- jauno perēkļu PR-AUC / pozitīvo daļa: LR 11,94, B_chm_mono 7,46; augšējie 10 % platības: LR 48,2 %, B_chm_mono 54,9 %;
+- aprakstoši (nav reģistrēts): jauno perēkļu šūnu augšējais 1 % pēc LR satur 21,8 % no jauno perēkļu pozitīvajām,
+  pēc B_chm_mono — 14,3 %; abu augšējā 1 % vidējais attālums līdz 2024. gada perēkļiem ir ~700 m.
 
 ## 3. Karte 2025
 
