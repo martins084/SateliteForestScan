@@ -281,3 +281,11 @@ pārbaudītas].
 - **VMD MVR** (5a arhīvi, 2026-10) — tikai kartes maska; nodaļas izpakotas pa vienai uz laiku un izdzēstas.
 - **EFDA** — pārbaudīts, ka v3.0.0 (2026-09-13) ir jaunākā Zenodo versija (beidzas 2024) [P: Zenodo API].
 - Jaunu lejupielāžu nav.
+
+## 8b posms — s2forest cirtes pret EFDA (2026-11-30)
+
+- **s2forest v0.2 rezultāti AOI 3** (5b posms, `output/lvm5b_riga_2022…2025`, nav git): `vectors/suspects.gpkg`
+  slāņi `suspects_<gads>` (poligoni `type` = `cut`) un `rasters/forest_mask.tif` (analizētā maska, kods 1). Jaunas
+  s2forest palaišanas nav, S2 dati nav lejupielādēti.
+- **EFDA v3.0.0**, LVM zeme, HRL DLT 2018, CHMv2 agregāti, 7b izlase — tie paši, kas 7b–8a.
+- Jaunu lejupielāžu nav.

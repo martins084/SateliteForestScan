@@ -2435,3 +2435,242 @@ def models_diagnose(config: Path = ConfigArg):
     yt.round(5).to_csv(tdir / "rm7a_diag_years.csv", index=False)
     pd.DataFrame(br).round(5).to_csv(tdir / "rm7a_diag_distance_bands.csv", index=False)
     typer.echo(str(tdir / "rm7a_diag_years.csv"))
+
+
+@app.command("s2cut")
+def s2cut_cmd(config: Path = ConfigArg,
+              s2_dir: Path = typer.Option(Path("output"), help="directory with the existing s2forest runs"),
+              run_pattern: str = typer.Option("lvm5b_riga_{y}", help="s2forest run name per monitor year"),
+              aoi: str = typer.Option("505000,285000,510000,290000", help="AOI box, LKS-92"),
+              t: int = typer.Option(2024, help="feature year of the sensitivity check (C)"),
+              inner_m: float = typer.Option(500.0, help="C: cells at least this far from the AOI edge"),
+              min_cells: int = typer.Option(2000, help="C: skip if fewer analysis cells remain")):
+    """Stage 8b (user 2026-11-30; PLANS 2.28; laptop, existing s2forest outputs only): (B) s2forest v0.2 "cut"
+    polygons vs EFDA class 3 on the 30 m grid, 2022-2024, in the s2forest analysed mask (a) and in all EFDA forest (b);
+    (C) year-t cut features (`cut_dist_t13`, `cut_dist_t110`, `edge_s_sw_w_t13`) recomputed with s2forest cuts in the
+    AOI, and the change of the B_chm_mono probability and risk class (Latvia thresholds of year t) in the AOI interior."""
+    import time
+
+    import geopandas as gpd
+    import xarray as xr
+
+    from . import features_io as FIO
+    from . import models as M
+    from . import s2cut as S
+    from . import viz
+
+    t0 = time.time()
+    cfg = load_config(config)
+    fc, mc = cfg.features, cfg.models
+    tdir, fdir = cfg.run_dir / "tables", cfg.run_dir / "figures"
+    for d in (tdir, fdir):
+        d.mkdir(parents=True, exist_ok=True)
+    bounds = [float(v) for v in aoi.split(",")]
+    climate = FIO.climate_table(fc.climate_dir)
+    inp, ctx, _, _ = FIO.block_context(cfg, climate)
+    tf, shape, forest = inp["tf"], inp["shape"], inp["forest"]
+    in_aoi = S.inside_3059(tf, shape, bounds)
+    efda3 = {y: a == 3 for y, a in inp["efda"].items()}
+    # --- s2forest layers on the grid
+    s2, pid, codes, polys = {}, {}, {}, {}
+    for y in range(2018, 2030):
+        d = s2_dir / run_pattern.format(y=y)
+        if not (d / "vectors" / "suspects.gpkg").exists():
+            continue
+        g = gpd.read_file(d / "vectors" / "suspects.gpkg", layer=f"suspects_{y}")
+        g = g[g["type"] == "cut"].to_crs(3035).reset_index(drop=True)
+        polys[y] = g
+        pid[y] = S.polygon_ids(list(g.geometry), tf, shape)
+        s2[y] = pid[y] > 0
+        codes[y] = S.codes_at_centres(d / "rasters" / "forest_mask.tif", tf, shape)
+    yrs_b = [y for y in (2022, 2023, 2024) if y in s2]
+    typer.echo(f"s2forest years {sorted(s2)}; EFDA years {min(efda3)}..{max(efda3)}; AOI cells {int(in_aoi.sum())}, "
+               f"AOI EFDA forest {int((in_aoi & forest).sum())}")
+
+    none = np.zeros(shape, bool)
+
+    def dom_of(kind, y):
+        return in_aoi & forest & ((codes[y] == 1) if kind == "a" else True)
+
+    def tol(layers, y):
+        out = np.zeros(shape, bool)
+        for k in (y - 1, y, y + 1):
+            if k in layers:
+                out |= layers[k]
+        return out, [k for k in (y - 1, y + 1) if k not in layers]
+
+    # --- B: per-year overlap, size classes, objects, EFDA cuts outside the s2forest mask
+    rows, outside, size_rows, obj_rows, extra = [], [], [], [], []
+    for kind in ("a", "b"):
+        for y in yrs_b:
+            dom = dom_of(kind, y)
+            r = {"set": kind, "year": y, "cells_domain": int(dom.sum())} | S.overlap(s2[y], efda3[y], dom)
+            for off, tag in ((-1, "m1"), (1, "p1")):
+                r[f"precision_{tag}"] = S.overlap(s2[y], efda3[y + off], dom)["precision"] if y + off in efda3 else np.nan
+                r[f"recall_{tag}"] = S.overlap(s2[y + off], efda3[y], dom)["recall"] if y + off in s2 else np.nan
+            e_tol, e_miss = tol(efda3, y)
+            s_tol, s_miss = tol(s2, y)
+            pt, rt = S.overlap(s2[y], e_tol, dom), S.overlap(s_tol, efda3[y], dom)
+            r |= {"n_both_ptol": pt["n_both"], "precision_tol": pt["precision"], "n_both_rtol": rt["n_both"],
+                  "recall_tol": rt["recall"], "missing_efda": ",".join(map(str, e_miss)),
+                  "missing_s2": ",".join(map(str, s_miss)), "s2_outside_efda_forest": int((s2[y] & in_aoi & ~forest).sum())}
+            rows.append(r)
+            pa = np.zeros(len(polys[y]) + 1)
+            pa[1:] = polys[y]["area_ha"].to_numpy()
+            s_cls = S.size_class(pa[pid[y]])
+            e_cls = S.size_class(S.patch_area_ha(efda3[y]))
+            for k, lab in enumerate(S.SIZE_LABELS):
+                sm, em = s2[y] & dom & (s_cls == k), efda3[y] & dom & (e_cls == k)
+                size_rows.append({"set": kind, "year": y, "size": lab, "s2_cells": int(sm.sum()),
+                                  "precision0": (sm & efda3[y]).sum() / sm.sum() if sm.any() else np.nan,
+                                  "precision_tol": (sm & e_tol).sum() / sm.sum() if sm.any() else np.nan,
+                                  "efda_cells": int(em.sum()),
+                                  "recall0": (em & s2[y]).sum() / em.sum() if em.any() else np.nan,
+                                  "recall_tol": (em & s_tol).sum() / em.sum() if em.any() else np.nan})
+            ids_in = set(np.unique(pid[y][dom]).tolist())
+            hit_p = set(np.unique(pid[y][dom & e_tol]).tolist())
+            cells_per_poly = np.bincount(pid[y].ravel(), minlength=len(polys[y]) + 1)
+            el = S.patch_labels(efda3[y])
+            areas = np.bincount(el.ravel()) * 0.09
+            pl = [p for p in np.unique(el[dom & efda3[y]]).tolist() if p > 0]
+            hit_e = set(np.unique(el[dom & efda3[y] & s_tol]).tolist())
+            p_cls = S.size_class(polys[y]["area_ha"].to_numpy())
+            e_pcls = {p: int(S.size_class([areas[p]])[0]) for p in pl}
+            for k, lab in enumerate(S.SIZE_LABELS):
+                sel = (np.flatnonzero(p_cls == k) + 1).tolist()
+                sel_in = [i for i in sel if i in ids_in]
+                pk = [p for p in pl if e_pcls[p] == k]
+                obj_rows.append({"set": kind, "year": y, "size": lab, "polygons": len(sel),
+                                 "polygons_no_cell": int(sum(cells_per_poly[i] == 0 for i in sel)),
+                                 "polygons_in_domain": len(sel_in), "polygons_hit_tol": int(sum(i in hit_p for i in sel_in)),
+                                 "efda_patches": len(pk), "efda_patches_hit_tol": int(sum(p in hit_e for p in pk))})
+            if kind == "a":                              # extra (not pre-registered): EFDA at unmatched s2forest cells
+                un = s2[y] & dom & ~e_tol
+                other = np.zeros(shape, bool)
+                for k in (y - 1, y, y + 1):
+                    if k in inp["efda"]:
+                        other |= np.isin(inp["efda"][k], (1, 2))
+                older = np.zeros(shape, bool)
+                for k in range(y - 6, y - 1):
+                    older |= efda3.get(k, none)
+                extra.append({"year": y, "s2_cells": int((s2[y] & dom).sum()), "unmatched_tol": int(un.sum()),
+                              "efda_agent_1_2_y_pm1": int((un & other).sum()), "efda3_y6_y2": int((un & older).sum()),
+                              "no_efda": int((un & ~other & ~older).sum())})
+            if kind == "b":
+                ec = codes[y][efda3[y] & dom]
+                outside.append({"year": y, "efda_cells": int(ec.size)} |
+                               {f"code_{c}": int((ec == c).sum()) for c in (0, 1, 2, 3, 4, 5, 255)})
+    ov = pd.DataFrame(rows)
+    pooled = []
+    for kind, g in ov.groupby("set"):
+        r = {"set": kind, "precision0": g["n_both"].sum() / g["n_s2"].sum(), "recall0": g["n_both"].sum() / g["n_efda"].sum(),
+             "iou0": g["n_both"].sum() / (g["n_s2"].sum() + g["n_efda"].sum() - g["n_both"].sum()),
+             "precision_tol": g["n_both_ptol"].sum() / g["n_s2"].sum(), "recall_tol": g["n_both_rtol"].sum() / g["n_efda"].sum()}
+        su, eu, dm = np.zeros(shape, bool), np.zeros(shape, bool), np.zeros(shape, bool)
+        for y in yrs_b:
+            su |= s2[y]
+            eu |= efda3[y]
+            dm |= dom_of(kind, y)
+        pooled.append(r | {f"{k}_anyyear": v for k, v in S.overlap(su, eu, dm).items()})
+    ov.round(4).to_csv(tdir / "rm8b_B_overlap.csv", index=False)
+    pd.DataFrame(pooled).round(4).to_csv(tdir / "rm8b_B_pooled.csv", index=False)
+    pd.DataFrame(size_rows).round(4).to_csv(tdir / "rm8b_B_size.csv", index=False)
+    pd.DataFrame(obj_rows).to_csv(tdir / "rm8b_B_objects.csv", index=False)
+    pd.DataFrame(outside).to_csv(tdir / "rm8b_B_outside_mask.csv", index=False)
+    pd.DataFrame(extra).to_csv(tdir / "rm8b_B_unmatched_extra.csv", index=False)
+    typer.echo(ov.round(3).to_string(index=False))
+    typer.echo(pd.DataFrame(pooled).round(3).to_string(index=False))
+    viz.s2cut_maps(s2, efda3, codes, in_aoi, forest, yrs_b, tf, fdir / "rm8b_cirtes_aoi3.png")
+    info = {"aoi_3059": bounds, "s2_years": sorted(s2), "aoi_cells": int(in_aoi.sum()),
+            "aoi_forest": int((in_aoi & forest).sum()), "seconds_B": round(time.time() - t0, 1)}
+    # --- C: sensitivity of the year-t cut features and of the B_chm_mono class (AOI interior)
+    inner = S.inside_3059(tf, shape, bounds, inner_m)
+    idx = np.nonzero(inp["inner"] & inp["forest"] & inp["lvm_land"])
+    tab, used = FIO.year_rows(cfg, inp, ctx, {}, t)
+    in_c = inner[idx]
+    info |= {"C_cells_inner_analysis": int(in_c.sum()), "C_min_cells": min_cells}
+    typer.echo(f"C: analysis cells (EFDA forest, LVM land) >= {inner_m:.0f} m inside the AOI: {int(in_c.sum())}")
+    if in_c.sum() < min_cells:
+        typer.echo("C skipped (fewer cells than the PLANS 2.28 rule)")
+        (tdir / "rm8b_info.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+        return
+    cut_o = {y: efda3[y] for y in range(t - 10, t) if y in efda3}
+    f_o = S.cut_features(cut_o, t, shape)
+    for k, v in f_o.items():                                     # same rule as the 6b features
+        if not np.allclose(v[idx], tab[k].to_numpy(), equal_nan=True):
+            raise typer.BadParameter(f"recomputed {k} differs from year_rows")
+    chm_all = pd.concat([xr.open_dataset(f, engine="h5netcdf").to_dataframe() for f in sorted(Path(mc.chm_dir).glob("chm_*.nc"))])
+    chm_all = chm_all.drop_duplicates("cell_id").set_index("cell_id")
+    tab = tab.join(chm_all, on="cell_id")
+    with xr.open_dataset(mc.sample, engine="h5netcdf") as ds:
+        d = ds.to_dataframe().reset_index(drop=True)
+    d = d[d["same_t1"] == 0].reset_index(drop=True).join(chm_all, on="cell_id")
+    del chm_all
+    for c in M.CHM:
+        d.loc[d["year"] < fc.chm_from_year, c] = np.nan
+    m_b = M.fit(d[d["year"] < t], M.VARIANTS7B["B_chm_mono"], mc.hgb, mc.seed, M.MONO7B)
+    te = d[d["year"] == t].reset_index(drop=True)
+    del d
+    p_te = M.score(m_b, te)
+    thr = {f"top{q}": S.weighted_quantile(p_te, te["w"].to_numpy(), 1 - q / 100) for q in (1, 5, 10)}
+    cf = ["cut_dist_t13", "cut_dist_t110", "edge_s_sw_w_t13"]
+    chk = te[["cell_id"] + cf].merge(tab[["cell_id"] + cf], on="cell_id", suffixes=("_s", "_b"))
+    info |= {"sample_check_rows": len(chk),
+             "sample_check_equal": bool(all(np.allclose(chk[c + "_s"], chk[c + "_b"]) for c in cf))}
+    sc = in_c & (tab["in_set"].to_numpy() == 1) & (tab["p620_dist_t1"].to_numpy() > 0)
+    base = tab[sc].reset_index(drop=True)
+    p_o = M.score(m_b, base)
+    cls_o = S.classes_fixed(p_o, thr)
+    feat_rows, cls_rows, trans_rows = [], [], []
+    for scen, years in (("S1", [t - 1]), ("S2", [t - 2, t - 1])):
+        for mode in ("reals", "maska"):
+            cut_s = dict(cut_o)
+            for y in years:
+                if y not in s2:
+                    raise typer.BadParameter(f"no s2forest run for {y}")
+                R = in_aoi if mode == "reals" else in_aoi & ((codes[y] == 1) | s2[y])
+                cut_s[y] = (efda3[y] & ~R) | (s2[y] & R)
+            f_s = S.cut_features(cut_s, t, shape)
+            new = base.copy()
+            for k, v in f_s.items():
+                new[k] = v[idx][sc]
+                a, b = base[k].to_numpy(np.float64), new[k].to_numpy(np.float64)
+                ch = a != b
+                r = {"scenario": scen, "mode": mode, "feature": k, "cells": len(a), "changed_share": float(ch.mean()),
+                     "median_abs_change_changed": float(np.median(np.abs(b - a)[ch])) if ch.any() else 0.0,
+                     "median_orig": float(np.median(a)), "median_new": float(np.median(b))}
+                if k.startswith("cut_dist"):
+                    r |= {"abs_gt100_share": float((np.abs(b - a) > 100).mean()), "increase_share": float((b > a).mean()),
+                          "decrease_share": float((b < a).mean())}
+                else:
+                    r |= {"flip_0to1": int(((a == 0) & (b == 1)).sum()), "flip_1to0": int(((a == 1) & (b == 0)).sum()),
+                          "share_1_orig": float(a.mean()), "share_1_new": float(b.mean())}
+                feat_rows.append(r)
+            p_s = M.score(m_b, new)
+            cls_s = S.classes_fixed(p_s, thr)
+            top = (cls_o <= 3) | (cls_s <= 3)
+            chg = cls_o != cls_s
+            cls_rows.append({"scenario": scen, "mode": mode, "cells": len(p_o),
+                             "spearman_p": float(pd.Series(p_o).corr(pd.Series(p_s), method="spearman")),
+                             "median_ratio_p": float(np.median(p_s / p_o)), "p_changed_share": float((p_s != p_o).mean()),
+                             "class_changed_share_all": float(chg.mean()), "top10_either": int(top.sum()),
+                             "top10_class_changed": int((top & chg).sum()),
+                             "top10_class_changed_share": float((top & chg).sum() / top.sum()) if top.any() else np.nan,
+                             "top10_orig": int((cls_o <= 3).sum()), "top10_new": int((cls_s <= 3).sum()),
+                             "enter_top10": int(((cls_o == 4) & (cls_s <= 3)).sum()),
+                             "leave_top10": int(((cls_o <= 3) & (cls_s == 4)).sum())})
+            ct = pd.crosstab(pd.Series(cls_o, name="orig"), pd.Series(cls_s, name="new")).reindex(
+                index=[1, 2, 3, 4], columns=[1, 2, 3, 4], fill_value=0)
+            for o_ in ct.index:
+                trans_rows.append({"scenario": scen, "mode": mode, "orig": int(o_)} | {f"new_{c}": int(ct.loc[o_, c]) for c in ct.columns})
+    pd.DataFrame(feat_rows).round(4).to_csv(tdir / "rm8b_C_features.csv", index=False)
+    pd.DataFrame(cls_rows).round(4).to_csv(tdir / "rm8b_C_classes.csv", index=False)
+    pd.DataFrame(trans_rows).to_csv(tdir / "rm8b_C_transitions.csv", index=False)
+    info |= {"C_scored": int(sc.sum()), "C_thresholds_p": thr,
+             "C_class_counts_orig": {int(k): int(v) for k, v in zip(*np.unique(cls_o, return_counts=True))},
+             "C_efda_hist_years": used.get("efda_hist", []), "seconds": round(time.time() - t0, 1)}
+    (tdir / "rm8b_info.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+    typer.echo(pd.DataFrame(feat_rows).round(3).to_string(index=False))
+    typer.echo(pd.DataFrame(cls_rows).round(3).to_string(index=False))
+    typer.echo(json.dumps(info, indent=1))
+    _metadata(cfg, "s2cut", info)

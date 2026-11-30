@@ -1017,3 +1017,43 @@ def _scalebar(ax, extent, km: int = 2):
     y0 = extent[3] - 0.05 * (extent[3] - extent[2])
     ax.plot([x0, x0 + km * 1000], [y0, y0], color=INK, lw=2)
     ax.text(x0 + km * 500, y0 + 0.012 * (extent[3] - extent[2]), f"{km} km", ha="center", fontsize=7)
+
+
+def s2cut_maps(s2: dict, efda3: dict, codes: dict, in_aoi, forest, years: list[int], tf, path: Path) -> Path:
+    """Stage 8b: AOI maps per year on the EFDA 30 m grid - s2forest cut only / EFDA class 3 only / both; background
+    s2forest analysed mask (code 1) and the rest of the EFDA forest."""
+    from matplotlib.colors import ListedColormap
+    from matplotlib.patches import Patch
+
+    rr, cc = np.nonzero(in_aoi)
+    r0, r1, c0, c1 = rr.min(), rr.max() + 1, cc.min(), cc.max() + 1
+    cols = ["#ffffff", "#eeede8", "#d6d4ca", S2, S1, S3]
+    labels = [None, "EFDA mežs ārpus s2forest maskas", "s2forest analizētais mežs (HRL skujkoki)",
+              "tikai EFDA klase 3", "tikai s2forest cut", "abi"]
+    fig, axes = plt.subplots(1, len(years), figsize=(4.2 * len(years) + 0.4, 4.9))
+    for ax, y in zip(np.atleast_1d(axes), years):
+        m = np.zeros(in_aoi.shape, np.uint8)
+        m[forest] = 1
+        m[forest & (codes[y] == 1)] = 2
+        e, s = efda3[y], s2[y]
+        m[e & ~s] = 3
+        m[s & ~e] = 4
+        m[s & e] = 5
+        m[~in_aoi] = 0
+        ax.imshow(m[r0:r1, c0:c1], cmap=ListedColormap(cols), vmin=0, vmax=5, interpolation="nearest")
+        ax.set_title(f"{y}: s2forest {int((s & in_aoi).sum() * PX_HA)} ha, EFDA 3 {int((e & in_aoi & forest).sum() * PX_HA)} ha",
+                     fontsize=9)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.grid(False)
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color(AXIS)
+    fig.legend(handles=[Patch(color=c, label=l) for c, l in zip(cols[1:], labels[1:])], loc="lower center", ncol=5,
+               fontsize=8)
+    fig.suptitle("AOI 3 (5 × 5 km): s2forest v0.2 „cut“ pret EFDA v3.0 klasi 3, tas pats gads, 30 m režģis", fontsize=10,
+                 fontweight="bold")
+    fig.tight_layout(rect=(0, 0.07, 1, 0.95))
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
