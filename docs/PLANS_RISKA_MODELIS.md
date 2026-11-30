@@ -870,3 +870,60 @@ Metrikas šūnās (S_y = s2forest cirtes gada y, E_y = EFDA 3 gadā y, abas kopa
 - Latvijas izmaksu novērtējums (laiks, dati), lineāri pēc AOI 3 [N].
 
 **Nav darīts 8b:** jaunas s2forest palaišanas, parametru maiņa, sliekšņu vai gadu nobīdes pielāgošana pēc rezultātiem.
+
+## 2.29 8c — ciršu pazīmju nozīme (svaigu ciršu datu trūkums 2026./2027. gada kartei): iepriekšēja reģistrācija (lietotājs, 2026-11-30)
+
+Ierakstīts un iekomitēts **pirms** jebkura 8c aprēķina. Pēc tam neko nepievieno un neizvēlas pēc rezultātiem; RM_8c
+ziņo visu šeit uzskaitīto. Tikai laptopā, 0 lejupielāžu.
+
+**Lietotāja lēmumi pēc 8b (2026-11-30).**
+- 10 × 10 km s2forest variantu nedara.
+- Pilota bloka s2forest palaišanu nedara, kamēr nav 8c rezultāta.
+- **MVR `P_CIRG` apmācībā nelieto.** MVR glabā tikai pēdējo cirti, un sanitārā cirte pārraksta agrākās — noplūde kā
+  2.24. Par lietošanu tikai prognozes pazīmei lems pēc 8c.
+
+**Dati un modelis** (viss kā 7b / 7c, nekas nemainās):
+- 7b izlase (`sample_7b.nc`): tās pašas rindas, svari `w`, galvenās etiķetes (`same_t1` = 0), bloki, `in_set`;
+- CHMv2 30 m kā 7b (no 2020; 7c: attēli ≤ 2019);
+- modelis **B_chm_mono**: 7b hiperparametri, sēkla, monotonie ierobežojumi (tikai spiediena pazīmēm);
+- testa gadi **t = 2023 un 2024**, apmācība uz izlases gadiem < t (paplašināmais logs kā 7b).
+
+**Varianti.** Katra rinda gadā s (gan apmācībā, gan testā) saņem pazīmes ar to pašu informācijas trūkumu.
+- **(a) pilns** — 7b pazīmes; atskaites punkts. Jāatkārto 7b B_chm_mono metrikas 2023 un 2024.
+- **(b) bez EFDA gada s−1** („2026. gada karte“: EFDA 2025 nav). Visas EFDA klases gadā s−1 izņemtas, pārrēķinātas
+  četras pazīmes: `cut_dist_t13`, `cut_dist_t110`, `edge_s_sw_w_t13`, `years_since_dist`. Izņemts viss gads, ne
+  tikai klase 3, jo īstajā situācijā trūkst visa EFDA gada [N].
+- **(c) bez EFDA gadiem s−1 un s−2** („2027. gada karte“), tās pašas četras pazīmes.
+- **(d) bez ciršu pazīmēm:** B_chm_mono pazīmju saraksts bez šīm četrām pazīmēm. Pārējās pazīmes ir tās pašas.
+
+**Pārrēķins.**
+- Ar to pašu kodu un likumiem kā 6b (`features.year_features`): EFDA v3.0 logs ap katru 20 km bloku ar 5 km malu,
+  attāluma griesti 5 km.
+- **Pārbaude:** pārrēķins bez izņemtiem gadiem precīzi sakrīt ar izlases vērtībām; ja ne, aprēķins apstājas.
+
+**Paliek no pilnā EFDA** [N]:
+- izlase un analīzes kopa (`in_set` = pēdējos 5 gados nav EFDA traucējuma). `in_set` rindām `years_since_dist` ≥ 6,
+  tāpēc izņemot s−1 / s−2, šī pazīme tajās nevar mainīties; to pārbauda un ziņo;
+- īstajā 2026./2027. gadā arī `in_set` nezinātu par 2025./2026. gada traucējumiem, tātad vērtētu arī tikko cirstas
+  šūnas. To 8c nesimulē.
+
+**Vērtēšana** (kā 7b):
+- testa izlase gadā t ar svariem;
+- metrikas: **PR-AUC / pozitīvo daļa** un **trāpījumi augšējos 10 %** platības (līdzās augšējie 5 %);
+- kopas: **jaunie perēkļi** (`p620_dist_t1` > 500 m) — galvenā; visas šūnas — līdzās;
+- 95 % TI: klasteru bootstrap pa 20 km blokiem, 999 atkārtojumi, sēkla kā 7b (`seed` + t);
+- pāri uz tiem pašiem atkārtojumiem: **(b)−(a), (c)−(a), (d)−(a)**.
+
+**Iepriekš noteikts lēmuma slieksnis (lietotājs):**
+- ja (c)−(a) jauno perēkļu trāpījumos augšējos 10 % ir **< −2 pp UN TI neietver 0** (augšējā robeža < 0)
+  **vismaz vienā** no gadiem 2023, 2024 → ciršu dati 2027. gada kartei **ir vajadzīgi**;
+- citādi 2027. gada karti var veidot bez svaigiem ciršu datiem.
+- (b) un (d) ziņo un apraksta ar to pašu mērauklu. Lēmums balstās tikai uz (c), jo tas ir stingrākais iztrūkums
+  pirms 2027. gada.
+
+**RM_8c:**
+- secinājums pēc šī sliekšņa;
+- ja dati vajadzīgi — iespējas bez aprēķina: LVM cirsmu dati, pilota s2forest, MVR `P_CIRG` tikai prognozei.
+
+**Nav darīts 8c:** jauni modeļi vai hiperparametri, citi testa gadi, sliekšņa maiņa pēc rezultātiem, s2forest
+palaišanas.
