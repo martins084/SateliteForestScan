@@ -797,3 +797,76 @@ serverī neko jaunu nepalaiž).
 
 **Nav darīts 8a:** 2026./2027. gada karte (tikai plāns), jauni modeļi vai varianti, sliekšņu pielāgošana pēc 2025.
 gada rezultātiem.
+
+## 2.28 8b — s2forest cirtes kā EFDA aizstājējs 2025–2026: iepriekšēja reģistrācija (lietotājs, 2026-11-30)
+
+Ierakstīts un iekomitēts **pirms** jebkura 8b aprēķina. Pēc tam neko nepievieno un neizvēlas pēc rezultātiem; RM_8b
+ziņo visu šeit uzskaitīto.
+
+**Lietotāja lēmums (2026-11-30): 1. variants.**
+- Tikai esošie s2forest v0.2 rezultāti AOI 3 (5b, `output/lvm5b_riga_<g>`; LKS-92 505–510 × 285–290 km, pilota blokā).
+- 0 lejupielāžu, **nevienas jaunas s2forest palaišanas**, iesaldētās v0.2 parametri nemainās.
+- Pilns pilota bloks (2.–3. variants) ir tikai novērtējums RM_8b secinājumā.
+
+**Dati.**
+- s2forest: poligoni `type` = `cut` (visi statusi) no `vectors/suspects.gpkg`, monitoringa gadi 2022, 2023, 2024
+  (2025 tikai ±1 recall pārbaudei 2024. gadam). Analizētā meža maska: `rasters/forest_mask.tif` kods 1
+  (HRL DLT 2018 skujkoki, bez zema NDVI / ceļu / augstas amplitūdas pikseļiem), tā paša monitoringa gada.
+- EFDA v3.0 (kā 6b–8a): `disturbance_agent` klase 3 (cirte) pa gadiem, meža zemes lietojuma maska.
+- Režģis: EFDA 30 m (EPSG:3035). Šūna ir s2forest cirte, ja poligons sedz šūnas centru (kā 6b etiķetēm). Šūna ir
+  s2forest maskā, ja 10 m maskas pikselis šūnas centrā ir kods 1 [N]. AOI šūnas: centrs AOI iekšpusē.
+
+**B — sakritība ar EFDA klasi 3, gadi y = 2022, 2023, 2024.** Divas kopas:
+- **(a) galvenā:** AOI ∩ EFDA mežs ∩ s2forest analizētā maska (gada y maska);
+- **(b):** AOI ∩ EFDA mežs (viss mežs). Papildus: kāda daļa no EFDA klases 3 platības ir ārpus s2forest maskas,
+  sadalīta pēc maskas koda (0 nav HRL skujkoku, 2 zems NDVI, 3 nav datu, 4 ceļa josla, 5 augsta amplitūda).
+
+Metrikas šūnās (S_y = s2forest cirtes gada y, E_y = EFDA 3 gadā y, abas kopas iekšpusē):
+- nobīde 0: precision = |S_y ∩ E_y| / |S_y|, recall = |S_y ∩ E_y| / |E_y|, IoU = |S_y ∩ E_y| / |S_y ∪ E_y|;
+- nobīde −1 un +1 atsevišķi: precision S_y pret E_{y−1} un E_{y+1}, recall E_y pret S_{y−1} un S_{y+1};
+- **±1 tolerance:** precision = |S_y ∩ (E_{y−1} ∪ E_y ∪ E_{y+1})| / |S_y|, recall = |E_y ∩ (S_{y−1} ∪ S_y ∪ S_{y+1})| / |E_y|.
+  Trūkst: EFDA 2025 (v3.0 beidzas 2024) un s2forest 2021; šie gadi tolerancē netiek lietoti, un tas ir atzīmēts tabulā;
+- kopā 2022–2024: gadu skaitu summa (mikrovidējais) un IoU visu trīs gadu apvienojumiem (bez gada).
+
+**Pēc izmēra** (< 0,5 ha, 0,5–2 ha, > 2 ha):
+- precision pēc s2forest poligona platības (`area_ha`);
+- recall pēc EFDA klases 3 lauka platības (8-savienoti gada y šūnu komponenti × 0,09 ha, mērīti pilnajā logā ap
+  AOI, ieskaitītas tikai AOI šūnas);
+- papildus objektu līmenī: poligonu daļa, kam ir ≥ 1 EFDA 3 šūna (±1), un EFDA lauku daļa, kam ir ≥ 1 s2forest šūna (±1);
+- ziņo, cik poligonu centra likums nedod nevienu šūnu.
+
+**C — jutīgums, t = 2024.**
+- Šūnas: analīzes kopa (EFDA mežs ∩ LVM zeme) AOI **iekšējā daļā** — centrs ≥ 500 m no AOI malas
+  (LKS-92 505,5–509,5 × 285,5–289,5 km).
+- **Ja paliek < 2 000 šūnu, C nedara, tikai ziņo skaitu** (lietotājs).
+- Pazīmes, kas mainās: `cut_dist_t13`, `cut_dist_t110`, `edge_s_sw_w_t13` (EFDA 3 → s2forest cut).
+  Visas pārējās pazīmes, `years_since_dist` un `in_set` paliek no EFDA [N]: īstā 2026. gada lietojumā tās arī
+  būtu jāaizstāj; šeit tas netiek pārbaudīts.
+- Gadu atbilstība: EFDA gads y ↔ s2forest monitoringa gads y (nobīde 0, neatkarīgi no B rezultāta). Pamatojums:
+  prognozei pavasarī t ir pieejams tikai monitoringa gads t−1 [N].
+- Ārpus AOI abās versijās paliek EFDA, lai AOI mala nemaina attālumus.
+- **Scenāriji:**
+  - **S1** („2026. gada situācija“: aizstāts t−1 = 2023);
+  - **S2** („2027. gada situācija“: aizstāti 2022 un 2023; 2021 un vecāki paliek EFDA).
+- Katram scenārijam divi veidi:
+  - **reālais** (galvenais): AOI iekšpusē aizstātajos gados EFDA 3 izņem pilnībā, cirtes ir tikai s2forest — arī
+    ārpus skujkoku maskas cirtes vairs nav;
+  - **maska** (diagnostika): s2forest tikai s2forest maskā, ārpus tās EFDA paliek. Tas nodala noteikšanas kvalitāti
+    no maskas pārklājuma.
+- **Modelis:** B_chm_mono, fit kā 8a ar `forecast` likumu (7b izlase, galvenās etiķetes, gadi < 2024, CHMv2 no 2020,
+  7b parametri, sēkla, monotonie ierobežojumi). Vērtē šūnas ar `in_set` = 1 un `p620_dist_t1` > 0.
+- **Riska klases:** sliekšņi ir Latvijas 2024. gada augšējie 1 / 5 / 10 % pēc oriģinālā (EFDA) B_chm_mono, novērtēti
+  kā svērtā kvantile 7b izlases 2024. gada rindās (`same_t1` = 0, svars `w`) [N]. Abām versijām sliekšņi ir tie paši.
+- **Ziņo:**
+  - pazīmēm: mainīto šūnu daļa, mediāna |Δ| mainītajās, daļa ar |Δ| > 100 m, `edge` 0→1 un 1→0;
+  - varbūtībai: Spīrmena korelācija un mediāna p_s / p_o;
+  - klasēm: **galvenais skaitlis** — šūnu daļa, kas maina klasi starp šūnām, kas kādā no versijām ir augšējos 10 %
+    (klase 1–3); līdzās: šūnas, kas ieiet augšējos 10 % / iziet no tiem, un pilna 4 × 4 klašu pārejas tabula.
+- Apraksts, bez TI: viens AOI, viens gads.
+
+**D — secinājums** (tikai novērtējums, bez jauniem aprēķiniem):
+- vai sakritība skujkoku mežā ir pietiekama, lai 2. vai 3. variants būtu vērts — konkrēts ieteikums ar laiku;
+- ko darīt ar lapu koku un jaukto mežu cirtēm 2025–2026 — iespējas bez aprēķina;
+- Latvijas izmaksu novērtējums (laiks, dati), lineāri pēc AOI 3 [N].
+
+**Nav darīts 8b:** jaunas s2forest palaišanas, parametru maiņa, sliekšņu vai gadu nobīdes pielāgošana pēc rezultātiem.
