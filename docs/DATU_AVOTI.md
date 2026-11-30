@@ -289,3 +289,8 @@ pārbaudītas].
   s2forest palaišanas nav, S2 dati nav lejupielādēti.
 - **EFDA v3.0.0**, LVM zeme, HRL DLT 2018, CHMv2 agregāti, 7b izlase — tie paši, kas 7b–8a.
 - Jaunu lejupielāžu nav.
+
+## 8c posms — ciršu pazīmju nozīme (2026-11-30)
+
+- Tikai jau esošie dati: EFDA v3.0.0 (pārrēķins pa 20 km blokiem), 7b izlase, CHMv2 agregāti. Jaunu avotu un
+  lejupielāžu nav.

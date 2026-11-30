@@ -2674,3 +2674,164 @@ def s2cut_cmd(config: Path = ConfigArg,
     typer.echo(pd.DataFrame(cls_rows).round(3).to_string(index=False))
     typer.echo(json.dumps(info, indent=1))
     _metadata(cfg, "s2cut", info)
+
+
+CUT_FEATS = ["cut_dist_t13", "cut_dist_t110", "edge_s_sw_w_t13", "years_since_dist"]
+
+
+@app.command("cut-importance")
+def cut_importance(config: Path = ConfigArg,
+                   n_jobs: int = typer.Option(4, help="parallel blocks / bootstrap evaluations"),
+                   n_boot: int = typer.Option(0, help="override n_boot (smoke test only)"),
+                   years: str = typer.Option("2023,2024", help="test years (PLANS 2.29: 2023, 2024)")):
+    """Stage 8c (user 2026-11-30; PLANS 2.29; laptop, no downloads): importance of fresh EFDA cut data for B_chm_mono.
+    Variants on the 7b sample with the 7b hyper-parameters: (a) full; (b) EFDA year s-1 missing for every row of year s
+    (2026 map); (c) EFDA years s-1, s-2 missing (2027 map); (d) without the four cut / history features. The four
+    features of (b), (c) are recomputed per 20 km block with the 6b rule (check: (a) recomputed == sample). Expanding
+    window, test years 2023 and 2024, cluster bootstrap over the blocks, pairs (b)-(a), (c)-(a), (d)-(a)."""
+    import time
+
+    import xarray as xr
+    from joblib import Parallel, delayed
+
+    from . import features_io as FIO
+    from . import models as M
+    from . import viz
+
+    t_start = time.time()
+    cfg = load_config(config)
+    mc = cfg.models
+    tdir, fdir = cfg.run_dir / "tables", cfg.run_dir / "figures"
+    for p in (tdir, fdir):
+        p.mkdir(parents=True, exist_ok=True)
+    nb = n_boot or mc.n_boot
+    test_years = [int(y) for y in years.split(",")]
+    with xr.open_dataset(mc.sample, engine="h5netcdf") as ds:
+        d = ds.to_dataframe().reset_index(drop=True)
+    blocks = FIO.latvia_blocks(cfg)
+    drops = {"a": 0, "b": 1, "c": 2}
+    fpath = cfg.run_dir / "feats_8c.nc"
+    if not fpath.exists():
+        t0 = time.time()
+        groups = {k: g.index.to_numpy() for k, g in d.groupby("block")}
+        res = Parallel(n_jobs=n_jobs, verbose=5)(delayed(FIO.efda_cut_rows)(
+            cfg, blocks[k], d.loc[ix, "cell_id"].to_numpy(np.int64), d.loc[ix, "year"].to_numpy(), drops) for k, ix in groups.items())
+        cols = {f"{v}_{f}": np.full(len(d), np.nan, np.float32) for v in drops for f in CUT_FEATS}
+        for (k, ix), r in zip(groups.items(), res):
+            for v in drops:
+                for f in CUT_FEATS:
+                    cols[f"{v}_{f}"][ix] = r[v][f]
+        enc = {c: {"zlib": True, "complevel": 4} for c in cols}
+        xr.Dataset({c: ("row", a) for c, a in cols.items()}).to_netcdf(fpath.with_suffix(".part"), engine="h5netcdf", encoding=enc)
+        fpath.with_suffix(".part").replace(fpath)
+        typer.echo(f"features recomputed: {time.time() - t0:.0f} s")
+    with xr.open_dataset(fpath, engine="h5netcdf") as ds:
+        rc = ds.to_dataframe().reset_index(drop=True)
+    # --- checks: (a) recomputed == sample; years_since_dist unchanged in (b), (c) (in_set rows: >= 6 years)
+    checks = {}
+    for f in CUT_FEATS:
+        checks[f"a_equal_{f}"] = bool(np.allclose(rc[f"a_{f}"].to_numpy(), d[f].to_numpy(np.float32), equal_nan=True))
+    for v in ("b", "c"):
+        checks[f"{v}_years_since_dist_unchanged"] = bool(np.array_equal(rc[f"{v}_years_since_dist"].to_numpy(), rc["a_years_since_dist"].to_numpy()))
+    typer.echo(json.dumps(checks))
+    if not all(v for k, v in checks.items() if k.startswith("a_equal")):
+        typer.echo("STOP: recomputed features differ from the 7b sample (PLANS 2.29)")
+        raise typer.Exit(5)
+    # --- how much the features change (main-label rows)
+    ch = []
+    main = (d["same_t1"] == 0).to_numpy()
+    for v in ("b", "c"):
+        for t in sorted(d["year"].unique()):
+            m = main & (d["year"] == t).to_numpy()
+            r = {"variant": v, "year": int(t), "rows": int(m.sum())}
+            for f in CUT_FEATS[:3]:
+                a, b = rc.loc[m, f"a_{f}"].to_numpy(np.float64), rc.loc[m, f"{v}_{f}"].to_numpy(np.float64)
+                r[f"{f}_changed"] = float((a != b).mean())
+                if f.startswith("cut_dist"):
+                    r[f"{f}_gt100"] = float((np.abs(b - a) > 100).mean())
+                    r[f"{f}_median_a"], r[f"{f}_median_new"] = float(np.median(a)), float(np.median(b))
+                else:
+                    r[f"{f}_share_a"], r[f"{f}_share_new"] = float(a.mean()), float(b.mean())
+            ch.append(r)
+    pd.DataFrame(ch).round(4).to_csv(tdir / "rm8c_feature_change.csv", index=False)
+    # --- models
+    chm = pd.concat([xr.open_dataset(f, engine="h5netcdf").to_dataframe() for f in sorted(Path(mc.chm_dir).glob("chm_*.nc"))])
+    d = d.merge(chm.drop_duplicates("cell_id"), on="cell_id", how="left")      # merge keeps the row order of d
+    for c in M.CHM:
+        d.loc[d["year"] < cfg.features.chm_from_year, c] = np.nan
+    for v in ("b", "c"):
+        for f in CUT_FEATS:
+            d[f"{v}_{f}"] = rc[f"{v}_{f}"].to_numpy()
+    del rc, chm
+    d["new"] = d["p620_dist_t1"] > mc.new_focus_m
+    dl = d[d["same_t1"] == 0].reset_index(drop=True)
+    del d
+    full = M.VARIANTS7B["B_chm_mono"]
+    feats_d = [f for f in full if f not in CUT_FEATS]
+    acc = {"metrics": [], "paired": [], "sizes": []}
+    subsets = {"visi": None, "jaunie": "new"}
+    for t in test_years:
+        t0 = time.time()
+        test = dl[dl["year"] == t].reset_index(drop=True)
+        pool = dl[dl["year"] < t]
+        y, g, w = test["label"].to_numpy(), test["block"].to_numpy(), test["w"].to_numpy(np.float64)
+        acc["sizes"].append({"year": t, "train_rows": len(pool), "train_pos": int(pool["label"].sum()), "test_rows": len(test),
+                             "test_pos": int(y.sum()), "test_new_pos": int(test.loc[test["new"], "label"].sum()),
+                             "blocks": int(test["block"].nunique())})
+        scores, fitinfo = {}, {}
+        for v in ("a", "b", "c", "d"):
+            feats = feats_d if v == "d" else full
+
+            def frame(x):
+                f = x[feats + ["label", "w"]].copy()
+                if v in ("b", "c"):
+                    for c in CUT_FEATS:
+                        f[c] = x[f"{v}_{c}"].to_numpy()
+                return f
+            m = M.fit(frame(pool), feats, mc.hgb, mc.seed, M.MONO7B)
+            scores[v] = M.score(m, frame(test))
+            fitinfo[v] = m.feats_
+        tasks = []
+        for v, s in scores.items():
+            for sub, col in subsets.items():
+                mk = np.ones(len(test), bool) if col is None else test[col].to_numpy()
+                tasks.append(({"year": t, "subset": sub, "variant": v}, "ev", (y[mk], s[mk], None, g[mk], w[mk])))
+        for v in ("b", "c", "d"):
+            for sub, col in subsets.items():
+                mk = np.ones(len(test), bool) if col is None else test[col].to_numpy()
+                tasks.append(({"year": t, "subset": sub, "base": "a", "variant": v}, "pd",
+                              (y[mk], scores["a"][mk], scores[v][mk], g[mk], w[mk])))
+
+        def one(kind, yy, a, bb, gg, ww):
+            return M.evaluate(yy, a, gg, nb, mc.seed + t, ww) if kind == "ev" else M.paired_diff(yy, a, bb, gg, nb, mc.seed + t, w=ww)
+        res = Parallel(n_jobs=n_jobs)(delayed(one)(k, *p) for _, k, p in tasks)
+        for (keys, kind, _), r in zip(tasks, res):
+            acc["metrics" if kind == "ev" else "paired"].append(keys | r)
+        for k, v in acc.items():
+            pd.DataFrame(v).round(6).to_csv(tdir / f"rm8c_{k}.csv", index=False)
+        typer.echo(f"test {t}: {time.time() - t0:.0f} s; feats d = {fitinfo['d']}")
+    pair = pd.DataFrame(acc["paired"])
+    met = pd.DataFrame(acc["metrics"])
+    # --- decision rule (PLANS 2.29): (c)-(a), new foci, top-10 % hits < -2 pp and CI upper < 0 in >= 1 test year
+    rule = pair[(pair["variant"] == "c") & (pair["subset"] == "jaunie")]
+    hit = (rule["d_hit10"] < -0.02) & (rule["d_hit10_hi"] < 0)
+    decision = {"years_meeting_rule": rule.loc[hit, "year"].astype(int).tolist(), "cut_data_needed_2027": bool(hit.any())}
+    # --- reproduction of the 7b B_chm_mono metrics by (a)
+    ref = Path(mc.sample).parent / "rm7b_metrics_bchm.csv"
+    repro = {}
+    if ref.exists():
+        r7 = pd.read_csv(ref)
+        r7 = r7[(r7["model"] == "B_chm_mono") & (r7["labels"] == "izsl")]
+        for t in test_years:
+            for sub in subsets:
+                a = met[(met["variant"] == "a") & (met["year"] == t) & (met["subset"] == sub)].iloc[0]
+                b = r7[(r7["year"] == t) & (r7["subset"] == sub)]
+                if len(b):
+                    repro[f"{t}_{sub}"] = {k: [round(float(a[k]), 6), round(float(b.iloc[0][k]), 6)] for k in ("ap_ratio", "hit10")}
+    fig = viz.cut_importance(pair, fdir / "rm8c_cirsu_nozime.png")
+    info = {"test_years": test_years, "n_boot": nb, "checks": checks, "decision": decision, "repro_7b": repro,
+            "feats_full": full, "feats_d": feats_d, "drops": drops, "seconds": round(time.time() - t_start, 1), "figure": str(fig)}
+    (tdir / "rm8c_info.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+    typer.echo(pair[["year", "subset", "variant", "d_ap_ratio", "d_ap_ratio_lo", "d_ap_ratio_hi", "d_hit10", "d_hit10_lo", "d_hit10_hi"]].round(4).to_string(index=False))
+    typer.echo(json.dumps({k: info[k] for k in ("decision", "repro_7b", "seconds")}, indent=1))
+    _metadata(cfg, "cut_importance", {k: info[k] for k in ("test_years", "n_boot", "decision", "seconds")})

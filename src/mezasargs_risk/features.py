@@ -216,3 +216,23 @@ def describe(tab: pd.DataFrame, feats: list[str]) -> tuple[pd.DataFrame, pd.Data
                      "pos_mean": p.mean(), "other_mean": n.mean(),
                      "smd": (p.mean() - n.mean()) / sd if sd and sd > 0 else np.nan})
     return py.reset_index(), pd.DataFrame(rows)
+
+
+def efda_cut_features(efda: dict[int, np.ndarray], t: int, shape, efda_first: int = 1985,
+                      drop: tuple[int, ...] = ()) -> dict[str, np.ndarray]:
+    """Stage 8c (PLANS 2.29): the four EFDA cut / history features of year t exactly as `year_features`
+    (`cut_dist_t13`, `cut_dist_t110`, `edge_s_sw_w_t13`, `years_since_dist`), with the EFDA years in `drop` treated
+    as missing (no disturbance of any class). Only years <= t-1 are read."""
+    cut13 = np.zeros(shape, bool)
+    cut110 = np.zeros(shape, bool)
+    last_any = np.full(shape, -1, dtype=np.int16)
+    for y in range(max(efda_first, t - 10), t):
+        if y in drop or y not in efda:
+            continue
+        a = efda[y]
+        cut110 |= a == 3
+        if y >= t - 3:
+            cut13 |= a == 3
+        last_any[np.isin(a, (1, 2, 3))] = y
+    return {"cut_dist_t13": dist_to(cut13), "cut_dist_t110": dist_to(cut110), "edge_s_sw_w_t13": south_edge(cut13),
+            "years_since_dist": np.where(last_any >= 0, t - last_any, 99).astype(np.float32)}

@@ -47,3 +47,19 @@ def test_fixed_classes_and_weighted_quantile():
     x = np.array([1.0, 2.0, 3.0])
     assert S.weighted_quantile(x, np.array([1, 1, 98]), 0.5) == 3.0
     assert S.weighted_quantile(x, np.array([98, 1, 1]), 0.5) == 1.0
+
+
+def test_efda_cut_features_match_and_drop():
+    rng = np.random.default_rng(2)
+    shape = (30, 40)
+    efda = {y: rng.choice(np.array([1, 2, 3, 255], np.uint8), size=shape, p=[0.01, 0.005, 0.02, 0.965]) for y in range(2005, 2024)}
+    f = F.year_features(F.Ctx(shape=shape, efda=efda), 2024)
+    g = F.efda_cut_features(efda, 2024, shape)
+    for k in g:
+        assert np.array_equal(f[k], g[k]), k
+    h = F.efda_cut_features(efda, 2024, shape, drop=(2023,))
+    e2 = {y: a for y, a in efda.items() if y != 2023}
+    f2 = F.year_features(F.Ctx(shape=shape, efda=e2), 2024)     # a missing year reads as zeros (no disturbance)
+    for k in h:
+        assert np.array_equal(f2[k], h[k]), k
+    assert (h["years_since_dist"] >= g["years_since_dist"]).all()

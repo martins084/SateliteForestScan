@@ -1057,3 +1057,38 @@ def s2cut_maps(s2: dict, efda3: dict, codes: dict, in_aoi, forest, years: list[i
     fig.savefig(path, dpi=150)
     plt.close(fig)
     return path
+
+
+def cut_importance(pair: pd.DataFrame, path: Path) -> Path:
+    """Stage 8c: paired differences to the full B_chm_mono (a) with 95 % CI, new foci (left) and all cells (right);
+    rows: PR-AUC / prevalence and top-10 % hits (pp, with the PLANS 2.29 -2 pp threshold)."""
+    names = {"b": "(b) bez EFDA t−1\n(2026. g. karte)", "c": "(c) bez EFDA t−1, t−2\n(2027. g. karte)",
+             "d": "(d) bez ciršu\npazīmēm"}
+    years = sorted(pair["year"].unique())
+    cols = {y: c for y, c in zip(years, (S1, S2))}
+    fig, axes = plt.subplots(2, 2, figsize=(10, 6.6), sharex=True)
+    for j, (sub, st) in enumerate((("jaunie", "jaunie perēkļi (galvenā kopa)"), ("visi", "visas šūnas"))):
+        for i, (m, k, lab) in enumerate((("d_ap_ratio", 1, "Δ PR-AUC / pozitīvo daļa"), ("d_hit10", 100, "Δ trāpījumi augšējos 10 %, pp"))):
+            ax = axes[i, j]
+            ax.axhline(0, color=INK2, lw=1)
+            if m == "d_hit10":
+                ax.axhline(-2, color=AXIS, lw=1, ls="--")
+                if j == 0:
+                    ax.text(0.5, -2.05, "slieksnis −2 pp", fontsize=7.5, color=INK2, va="top", ha="center")
+            for yi, yv in enumerate(years):
+                g = pair[(pair["subset"] == sub) & (pair["year"] == yv)].set_index("variant").reindex(["b", "c", "d"])
+                x = np.arange(3) + (yi - (len(years) - 1) / 2) * 0.18
+                v, lo, hi = g[m].to_numpy() * k, g[f"{m}_lo"].to_numpy() * k, g[f"{m}_hi"].to_numpy() * k
+                ax.errorbar(x, v, yerr=[v - lo, hi - v], fmt="o", ms=6, color=cols[yv], ecolor=cols[yv], elinewidth=2,
+                            capsize=0, label=str(yv), mec=SURF, mew=1)
+            ax.set_xticks(range(3), [names[v] for v in ("b", "c", "d")], fontsize=8)
+            ax.set_ylabel(lab, fontsize=8.5)
+            if i == 0:
+                ax.set_title(st, fontsize=9.5)
+    axes[0, 0].legend(title="testa gads", fontsize=8, title_fontsize=8, loc="lower left")
+    fig.suptitle("8c: B_chm_mono bez svaigām EFDA cirtēm pret pilno modeli (a), 95 % TI pa 20 km blokiem", fontsize=10,
+                 fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path

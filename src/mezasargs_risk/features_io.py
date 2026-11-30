@@ -305,3 +305,30 @@ def latvia_blocks(cfg: RiskConfig) -> list[tuple[float, float, float, float]]:
     boxes = gpd.GeoDataFrame({"k": range(len(cand))}, geometry=[box(*b) for b in cand], crs=3059)
     hit = gpd.sjoin(boxes, land[["geometry"]], predicate="intersects")["k"].unique()
     return [cand[k] for k in sorted(hit)]
+
+
+def efda_cut_rows(cfg: RiskConfig, block_3059, cell_id: np.ndarray, year: np.ndarray,
+                  drops: dict[str, int]) -> dict[str, dict[str, np.ndarray]]:
+    """Stage 8c (PLANS 2.29): the four EFDA cut / history features (`features.efda_cut_features`) of the given rows
+    (cell_id, year) of ONE block, on the same EFDA window as `block_inputs` (block + margin). `drops`: variant ->
+    number of most recent EFDA years treated as missing (0 = as 6b, 1 = year t-1, 2 = t-1 and t-2)."""
+    fc, v = cfg.features, cfg.efda.main
+    with rasterio.open(layer(v, "agent")) as s:
+        w = from_bounds(*_bounds_3035(block_3059, fc.margin_m), transform=s.transform)
+        w = Window(int(np.floor(w.col_off)), int(np.floor(w.row_off)), int(np.ceil(w.width)), int(np.ceil(w.height)))
+        first, last = v.first_year, v.first_year + s.count - 1
+        efda = {y: read_boundless(s, y - first + 1, w) for y in range(max(first, fc.years[0] - 12), min(last, fc.years[1]) + 1)}
+        full_w = s.width
+    shape = (int(w.height), int(w.width))
+    r = cell_id // full_w - int(w.row_off)
+    c = cell_id % full_w - int(w.col_off)
+    if (r < 0).any() or (c < 0).any() or (r >= shape[0]).any() or (c >= shape[1]).any():
+        raise ValueError(f"block {block_3059}: rows outside the EFDA window")
+    out = {k: {} for k in drops}
+    for t in np.unique(year):
+        m = year == t
+        for k, n in drops.items():
+            f = F.efda_cut_features(efda, int(t), shape, v.first_year, drop=tuple(int(t) - i for i in range(1, n + 1)))
+            for name, a in f.items():
+                out[k].setdefault(name, np.full(len(cell_id), np.nan, np.float32))[m] = a[r[m], c[m]]
+    return out
