@@ -138,10 +138,106 @@ Jaunu datu avotu nav. Izmantoti tie paši avoti kā iepriekš:
   Kalsnavai; **pilnā lejupielāde — tikai `reanalysis-era5-land` stundu dati** (lietotāja lēmums 2026-10-30): 252 mēneši
   + 35 `acc00` pieprasījumi, `cache/rm/cds/reanalysis-era5-land/hourly/` (nav git), ~4,8 GB [N novērtējums].
   Kataloga beigas 2026-10-24 00:00 (vaicāts 2026-10-30).
+- **Pilnā lejupielāde pabeigta 2026-11-04 (serverī ubuntu@vps-823ea645, `~/s2-forest-screening`) [P]:**
+  - 287 faili (252 `h_` + 35 `acc00_`), visi 287 darbi `done`, `ls | wc -l` = 287;
+  - `du -sh hourly/` = **4,7 GB** (4 959 MB pēc baitiem; lielākais fails 21 MB, katrs < 200 MB);
+  - iesniegts 2026-10-30 12:44 – 2026-11-04 10:27 UTC;
+  - 2026-10: temperatūra līdz 27.10 23:00 UTC, akumulētie mainīgie līdz 26.10 (katalogs pa to laiku bija pagarināts);
+  - `cds-check-month` serverī: 2023-04 pret pilotu starpība 0,0 visiem mainīgajiem.
+- **Atvasinātie dati (2026-11-04, nav git):**
+  - serverī: dienas kubi `cache/rm/cds/daily/era5land_daily_YYYY.nc` (1991–2026);
+  - serverī un laptopā: `output/rm4_klimats/latvia/` (RITY-2 un ūdens bilance uz 0,1° režģa).
+
+  Uz laptopu kopēti tikai rezultāti, ne izejdati. Sk. RM_4 sadaļu „Latvija”.
+- **Latvijas robeža statistikai un kartēm:** NUTS LV (tas pats avots, kas `country_regions`, sk. augstāk).
 - ERA5-Land mainīgo saraksts (CDS forma, 2026-10-30): 2 m maks. / min. temperatūras mainīgā nav [P].
 - **Open-Meteo stundu dati (ET0 skaidrojumam):** 1 pieprasījums, mezgls 56,75 / 25,75, 2023-04-01 – 2023-05-01,
   `temperature_2m, dew_point_2m, wind_speed_10m, shortwave_radiation, surface_pressure, et0_fao_evapotranspiration,
   precipitation`, `models=era5`, `timezone=GMT`, `wind_speed_unit=ms` (Kalsnavas prototipa apjomā; 2026-10-30).
+
+## Sausuma salīdzinājums pēc 4. posma (2026-11-04)
+
+Jauni dati **nav lejupielādēti**; izmantoti tikai esošie:
+- 4. posma ERA5-Land rezultāti (`output/rm4_klimats/`);
+- 5. posma EFDA gadu skaiti;
+- 5a LVM 620 tabulas un LVM_BOJAJUMI Wayback kopija (0,1° retuma pārbaudei);
+- CSP **MEB012** un **MEB011** no `cache/rm5_sources/` (lejupielādēti 5. un 5a posmā).
+
+Sk. `docs/RM_4b_SAUSUMS.md`.
+
+| Avots | Licence | Izmantots | Atsauce |
+|---|---|---|---|
+| **CSP MEB012** (VMD dati), stumbra kaitēkļi un vējgāzes, visi īpašnieki, 2013–2024 | lietotājs 2026-11-04: publiski, CC BY [N: licences teksts šeit nav atvērts] | `cache/rm5_sources/csp_MEB012.csv` | Centrālā statistikas pārvalde, tabula MEB012 „Meža bojājumi un augtspēju zaudējušās mežaudzes” (VMD dati), data.stat.gov.lv |
+| **CSP MEB011** (VMD dati), stumbra kaitēkļi pa statistiskajiem reģioniem (no 01.01.2024), 2021–2025 | kā MEB012 [N] | `cache/rm5_sources/csp_MEB011_owner.csv` | Centrālā statistikas pārvalde, tabula MEB011 (VMD dati) |
+
+## 6a posms — pazīmes un pilota bloks (2026-11-04)
+
+| Avots | Licence | Izmantots | Atsauce |
+|---|---|---|---|
+| **CHMv2** (`s3://dataforgood-fb-data/forests/v2/global/dinov3_global_chm_v2_ml3/chm/<quadkey>.tif`, z10 quadkey, EPSG:3857, 1,19 m, uint8 m, COG deflate ar pārskatiem) [P: S3 saraksts un faila galvene 2026-11-04] | CC BY 4.0 [P, kā augstāk] | pilota blokam 4 flīzes (`1201222031`, `…033`, `…120`, `…122`; katra 200–300 MB) — **lasīti tikai bloka logi** (`/vsicurl`, COG range), neviena flīze nav saglabāta; atvasinātais 30 m slānis `cache/rm/chmv2_30m/` (nav git). Attēlu datums Kalsnavas flīzē 2018 [P metadati] | kā augstāk |
+| **HRL DLT 2018** 100 m Latvija (`cache/rm/hrl_dlt2018_LV_100m.tif`, 5. posms) | kā augstāk [N] | skujkoku pazīmes 30 m (tuvākais) | Copernicus Land Monitoring Service |
+| **LVM_BOJAJUMI 620** un **LVM_ZEMES_VIENIBAS** (Wayback, 5a) | CC0 [P, 5a] | etiķetes un mizgraužu spiediena pazīmes | LVM |
+| **EFDA v3.0** (5. posms) | CC BY 4.0 | cirtes / traucējumu vēsture, malas, klase 1 jutīgumam | kā augstāk |
+| **ERA5-Land** (4. posms) | CC-BY-4.0 | cwb_z, RITY-2 Tsum t−1 (tuvākā 0,1° šūna) | kā augstāk |
+
+**Papildu CDS lejupielāde (lietotājs 2026-11-04), serverī:** `reanalysis-era5-land` I–III un X 2011–2017.
+- Apjoms: 28 mēneši + 7 `acc00_YYYY_11` pieprasījumi; novērtējums ~0,5 GB pirms sākšanas.
+- Mainīgie tie paši 8 (tikai `t2m` prasītu izmaiņas 4 apstrādes funkcijās).
+- Kataloga beigas 2026-10-29.
+- **Pabeigta 2026-11-05 08:44 UTC** (sākta 2026-11-04 13:15 UTC): 35 / 35 faili, **533 MB** (diskā 509 MiB;
+  `h_2011..2017_01–03, _10`, `acc00_2011..2017_11`); darbi kopā 19,3 h, no tā CDS rindā 13,6 h. Viens
+  `HTTP 502`, ko klients pats atkārtoja; auth / licences kļūdu nav. Dati tikai serverī un `cache/` (nav git).
+- Atvasinātais: RITY-2 2011–2017 `output/rm4_klimats/latvia/` (sk. RM_6a 9. sadaļu).
+
+**Literatūra (pārbaudīta 2026-11-04, Crossref / OpenAlex):**
+- **Kärvemo, S., Van Boeckel, T. P., Gilbert, M., Grégoire, J.-C., Schroeder, M. (2014).** Large-scale risk mapping of
+  an eruptive bark beetle – Importance of forest susceptibility and beetle pressure. *Forest Ecology and Management*
+  318:158–166, doi:10.1016/j.foreco.2014.01.025 [P bibliogrāfija].
+  - OpenAlex: „green OA”, ULB DI-fusion ieraksts 2013/157766. Kopsavilkums un pilnais teksts tur netika atrasti →
+    **saturs nav atvērts [N]**.
+- **Stadelmann, G., Bugmann, H., Meier, F., Wermelinger, B., Bigler, C. (2013).** Effects of salvage logging and
+  sanitation felling on bark beetle (*Ips typographus* L.) infestations. *Forest Ecology and Management*
+  305:273–281, doi:10.1016/j.foreco.2013.06.003 [P bibliogrāfija].
+  - OpenAlex: slēgta piekļuve → **saturs nav atvērts [N]**.
+
+## 6b / 7a posms — Picea, MVR vēsture (2026-11-05)
+
+**Picea abies varbūtība (Bonannella u. c. 2022; Zenodo 6961187 v3, CC BY 4.0)** [P]
+- URL veidne: `https://zenodo.org/api/records/6961187/files/veg_picea.abies_anv.eml_p_30m_0..0cm_{a}..{b}_eumap_epsg3035_v0.3.tif/content`.
+  Formāts: COG, EPSG:3035, 30 m, deflate, nodata = 0, maksimālā derīgā vērtība 99.
+- `mezasargs-risk picea-fetch` ar `/vsicurl` nolasa tikai Latvijas logu (+6 km rezerve). Logs ir 9 309 × 15 209 px.
+- 4 periodi: 2006–10, 2010–14, 2014–18, 2018–20. Katrs fails 29,6–33,1 MB, kopā ~128 MB.
+  - Saglabāti: `cache/rm/picea/picea_anv_p_{a}_{b}_LV3035.tif` (nav git). Pilnās Eiropas flīzes nav lejupielādētas.
+- Gadam t lieto jaunāko periodu, kas beidzas ≤ t−1. Pazīmes: `picea_p` (šūna) un `picea_p500` (vidējais 500 m).
+- Atsauce: Bonannella u. c. (2022) [N: pilnā bibliogrāfija no Zenodo apraksta vēl jāpārraksta].
+
+**MVR vēsturisko versiju pārbaude (bez lejupielādes)** [P, ja nav norādīts citādi]
+- data.gov.lv "Meža valsts reģistra meža dati" (CC0) izveidota 2022-08-31.
+  - Resursi tiek pārrakstīti vietā. CKAN `package_activity_list` nav pieejams.
+- Wayback 2023-01-23 lapa rāda 11 failus `*_04jan2023.7z`. Tie nav arhivēti un data.gov.lv vairs nav pieejami.
+- Wayback CDX: tikai 2025-05-05…07 kopijas no 5 pašreizējiem arhīviem (84–129 MB katrs, ~508 MB). Nav lejupielādētas.
+- CDX prefiksu meklēšana bija daļēji nepieejama → [N].
+- Detaļas: `RM_7a_MODELI.md` 6. sadaļa.
+
+**Instalētas bibliotēkas (lietotāja atļauja 2026-11-05):** scikit-learn 1.9.1 (BSD-3-Clause), ar atkarībām joblib
+(BSD-3-Clause), threadpoolctl (BSD-3-Clause), narwhals (MIT) [N: atkarību licences no PyPI metadatiem nav atkārtoti
+pārbaudītas].
+
+## 7b posms — Latvijas modelis, CHMv2 Latvijai (2026-11-09 … 2026-11-12)
+
+- **CHMv2 (Meta / WRI), visa Latvija** — tas pats avots un licence kā 6a (CC BY 4.0, norāde augstāk).
+  - Serverī `chm-latvia configs/rm_7b_chm.yaml`: 205 bloki, z10 flīžu logi lasīti caur `/vsicurl`; **neviena
+    izejas flīze nav saglabāta**, saglabāti tikai 30 m agregāti (`chm_mean`, `chm_p90`, `chm_gt5`) iekšējām meža
+    šūnām.
+  - Rezultāts: 205 faili, 104 MB, 17 101 809 šūnas, no tām 84 823 (0,5 %) bez CHM vērtības.
+  - 9 z10 flīzes CHMv2 krātuvē neeksistē (HTTP 404) [P, žurnāls `chm_latvia.jsonl`, lauks `missing_tiles`]. Tās
+    izlaistas, šūnas paliek NaN.
+  - Aprēķins divreiz apturēts ar diska aizsardzību (brīvā vieta uz laiku < 5 GB; cēlonis nav noskaidrots) un
+    atsākts pa blokiem. Kopā ~5 h.
+  - Kopija laptopā: `output/rm7b_chm/chm` (nav git). Modelī lietots tikai t ≥ 2020 (attēli ~2018).
+- **GISCO NUTS 2024, 3. līmenis** (tas pats fails un licence kā augstāk) — 5 statistiskie reģioni 7b aprakstošajām
+  metrikām, šūnas centrs.
+- **LVM 620 kopplatības pa gadiem** (no tās pašas `LVM_BOJAJUMI` Wayback kopijas) — relatīvā spiediena jutīgumam.
 
 ## Bibliotēkas (tikai pārbaudīta licence, NAV instalētas)
 
@@ -155,3 +251,41 @@ Jaunu datu avotu nav. Izmantoti tie paši avoti kā iepriekš:
 | climate-indices | 3.0.0 | BSD |
 | xclim | 0.62.0 | Apache-2.0 |
 | pyet | 1.5.0 | MIT |
+
+## 7c posms — CHMv2 attēlu datumi (2026-11-12 … 2026-11-14)
+
+- **CHMv2 metadati (Meta / WRI)** — `s3://dataforgood-fb-data/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/<quadkey>.geojson`
+  (tā pati datu kopa un licence kā CHMv2 flīzēm, CC BY 4.0, norāde augstāk).
+  - Saturs: poligoni (EPSG:4326) ar vienu lauku `acq_date` = ievades attēla novērojuma datums [P: datu kopas
+    piezīmju grāmatiņa `facebookresearch/dinov3`, `notebooks/chmv2_dataset_exploration.ipynb`, atvērta 2026-11-12;
+    lauka nosaukums pārbaudīts visos 182 failos].
+  - Lejupielādētas 182 z10 flīzes ar Latvijas analīzes šūnām: kopā 1,25 GB, lielākais fails 16,3 MB. Katrs fails
+    rasterizēts (4096 × 4096) un **izdzēsts**; saglabāti tikai rastri `cache/rm/chm_dates/` (21 MB) un šūnu datumi
+    `output/rm7c_chm/dates/` (34 MB). Nekas no tā nav git.
+  - Rezultāts: 17 101 809 šūnām datums zināms; datumi 2006-04-24 … 2019-09-28 [P, RM_7c §2].
+  - Labojums 6a ierakstam: Kalsnavas flīzē `1201223023` ir 5 datumi (2015-06-01 … 2019-05-21), ne tikai 2018.
+- **Raksts:** Brandt, J., Yi, S., Tolan, J. u. c. (2026). CHMv2: Improvements in Global Canopy Height Mapping using
+  DINOv3. arXiv:2603.06382. [N: atvērts tikai kopsavilkums; par attēlu datumiem tajā nekas nav teikts]
+- **Serveris (tikai lasīšana):** `sar`, `df`, `du`, `docker` izvades 2026-11-12 un 2026-11-14 — apraksts RM_7c §6;
+  nekas nav lejupielādēts vai mainīts.
+
+## 8a posms — 2025. gada riska kartes prototips (2026-11-14)
+
+- **LVM GEO brīvpieejas servisi** (`www.lvmgeo.lv/dati/tabmenu-two/brivpieejas-wms-wfs-servisi`): vektordatu WMS
+  `https://geoserver.lvmgeo.lv/wmsvector62531a9bfcfa4015856924e94076a179`, slānis `damage` „Bojājumu teritorijas
+  (LVM)“. Lietots **tikai pārbaudei** (GetCapabilities, GetLegendGraphic, 9 GetMap vienā 10 km logā (1 ar kļūdu), 3 neveiksmīgi
+  GetFeatureInfo). Nekas nav saglabāts datu krātuvē. Licence servisam nav nosaukta; `Fees` / `AccessConstraints` =
+  NONE [P]. Sīkāk RM_8a §1.
+- **LVM_BOJAJUMI** Wayback kopija (5a) — tā pati; gads 2025 (reģistrācijas līdz 2025-04-27) lietots kā nepilna gada
+  etiķetes.
+- **VMD MVR** (5a arhīvi, 2026-10) — tikai kartes maska; nodaļas izpakotas pa vienai uz laiku un izdzēstas.
+- **EFDA** — pārbaudīts, ka v3.0.0 (2026-09-13) ir jaunākā Zenodo versija (beidzas 2024) [P: Zenodo API].
+- Jaunu lejupielāžu nav.
+
+## 8b posms — s2forest cirtes pret EFDA (2026-11-30)
+
+- **s2forest v0.2 rezultāti AOI 3** (5b posms, `output/lvm5b_riga_2022…2025`, nav git): `vectors/suspects.gpkg`
+  slāņi `suspects_<gads>` (poligoni `type` = `cut`) un `rasters/forest_mask.tif` (analizētā maska, kods 1). Jaunas
+  s2forest palaišanas nav, S2 dati nav lejupielādēti.
+- **EFDA v3.0.0**, LVM zeme, HRL DLT 2018, CHMv2 agregāti, 7b izlase — tie paši, kas 7b–8a.
+- Jaunu lejupielāžu nav.

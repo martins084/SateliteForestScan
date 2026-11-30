@@ -143,6 +143,8 @@ iepriekšējos EFDA gadus un 1985–).
 
 ## 2.6 Pazīmes
 
+> **Atjaunots 2026-11-04 → sadaļa 2.23** (6a posms). Šī tabula paliek kā vēsture.
+
 | Pazīme | Avots | Aprēķins | Laiks | Gaidāmā ietekme | Literatūras pamatojums |
 |---|---|---|---|---|---|
 | Skujkoku daļa šūnā | HRL DLT 2018 [P] | 10 m → 30 m daļa | 2018 | + | [N: avots jāatver] |
@@ -584,3 +586,287 @@ Avots: `docs/RM_5b_S2_VALIDACIJA_LVM.md` (AOI 1 Vidzeme un AOI 3 Rīgas reģions
   ar INCA korekcijām — 1 paaudze (2024: 2) [P, `RM_4`].
 - **Sekundāra pazīme:** paaudžu skaits ar **abiem** variantiem (tiešā ERA5 / ERA5-Land un INCA (1)–(3)).
 - Izlidošanas DOY paliek kā pazīme (t−1) un pavasara sekošanai.
+
+## 2.23 Pazīmes 6. posmam (lietotājs, 2026-11-04; aizstāj 2.6 tabulu)
+
+**Interpretācija pēc RM_4b (lietotājs):** pēc 2018. gada uzliesmojums ir pašuzturošs; sausums ir sākuma faktors, nevis
+gada mainīguma skaidrotājs. Tāpēc galvenās pazīmes ir **mizgraužu spiediens** (iepriekšējo gadu bojājumi tuvumā) un
+**audzes uzņēmība**; klimats — papildus. Literatūra: Kärvemo u. c. (2014) un Stadelmann u. c. (2013) — DOI un
+bibliogrāfija pārbaudīta, saturs nav atvērts (sk. `RM_6a`) → atsauce tikai kā [N].
+
+Vienība: EFDA v3.0 30 m šūna. Analīzes kopa: EFDA meža zemes lietojums ∩ LVM zeme. Etiķete: LVM 620 gadā t (2.16).
+Visas pazīmes gadam t — tikai no datiem ≤ t−1 (kodā `features.Ctx.layer`, pārkāpums = `LeakageError`).
+
+| Grupa | Pazīme (kolonna) | Avots | Laiks | Loma |
+|---|---|---|---|---|
+| **Mizgraužu spiediens** | `p620_dist_t1` attālums līdz tuvākajam LVM 620 poligonam (m, ≤ 5 km); `p620_ha500_t1`, `p620_ha2k_t1` 620 platība 500 m / 2 km | LVM_BOJAJUMI 620 (Wayback) | t−1 | **galvenā** |
+| | `p620_dist_t23`, `p620_ha500_t23`, `p620_ha2k_t23` | tas pats | t−2 … t−3 | galvenā; bez t−1 = L3 jutīgums |
+| | `efda1_dist_t1/t23`, `efda1_ha2k_t1/t23` | EFDA v3.0 klase 1 | t−1; t−2 … t−3 | **tikai jutīgums** |
+| **Malas, vēsture** | `cut_dist_t13`, `cut_dist_t110` attālums līdz EFDA cirtei | EFDA v3.0 klase 3 | t−1 … t−3; t−1 … t−10 | uzņēmība |
+| | `edge_s_sw_w_t13` svaiga mala uz D / DR / R (≤ 60 m) | EFDA klase 3 | t−1 … t−3 | uzņēmība |
+| | `years_since_dist` (99 = nav 10 gados); ≤ k = 5 → ārpus apmācības kopas (2.5) | EFDA 1–3 | ≤ t−1 | izslēgšana / pazīme |
+| **Audze** | `hrl_conifer_100m`, `hrl_conifer_share_500m` | HRL DLT 2018 (100 m) | 2018 (karogs `hrl_after_t` t ≤ 2018) | uzņēmība |
+| | `chm_mean`, `chm_p90`, `chm_gt5` | CHMv2 (attēli ~2018) | tikai t ≥ 2020 (L2) | uzņēmība, variants |
+| | `picea_p`, `picea_p500` egles varbūtība (šūna, 500 m vidējā) | Bonannella u. c. 2022 (Zenodo 6961187 v3) | jaunākais periods, kas beidzas ≤ t−1 (2006–10 / 2010–14 / 2014–18 / 2018–20) | uzņēmība (2026-11-05; piesātināta — lēmums pēc 7a) |
+| | slīpums, TPI | LĢIA DTM 20 m | statisks | **pilotā nav** (7z 399 MB > 200 MB → vajag atļauju un 7-Zip) |
+| **Klimats** (ERA5-Land CDS, tuvākā 0,1° šūna) | `cwb_z_t1`, `cwb_z_t12` (= t−1 + t−2) | 4. posms | t−1; t−1 + t−2 | papildus |
+| | `tsum_F1_t1` (`tsum_F2_t1` — tā pati informācija vidējā līmenī) | RITY-2 (AVG, tieši) | t−1 | papildus |
+| | `swarming_doy_t1`, `n_filial_t1`, `n_filial_inca_t1` | RITY-2 | t−1 | **tikai jutīgums** |
+
+Netiek lietots: Open-Meteo (tikai Kalsnavas prototips), SPEI, EFDA klase 1 kā etiķete, cwb_z t viena pati (2.4) un
+t−2 viena pati (RM_4b: dati neatbalsta).
+
+## 2.24 MVR sugu sastāvs: maska prognozei, nevis apmācības pazīme (lietotājs, 2026-11-05)
+
+- **Lēmums:** pašreizējais MVR (data.gov.lv, CC0; `s10–s14` suga, `k10–k14` sastāva koeficients desmitdaļās,
+  egle = 3, citas egles = 15) **netiek lietots kā apmācības pazīme**. Tas ir momentuzņēmums (2026-10) pēc
+  bojājumiem un sanitārajām cirtēm, tātad noplūde.
+- **Diagnostika pilota blokā (RM_7a, `mvr-leakage`) [P]:** no 13 860 LVM 620 pozitīvajām šūnām 84 % pēc t ir
+  cirte (pārējām 24 %), 72 % sanitārā cirte 30 / 31 (pārējām 11 %); 42 % tagad ir izcirtums vai audze, kas
+  jaunāka par laiku kopš t (pārējām ~9 %).
+- **Vēsturiskas MVR versijas [P / N]:** data.gov.lv resursi tiek pārrakstīti uz vietas (versiju vēstures nav).
+  Wayback: tikai 2025-05 kopija (5 arhīvi); 2023-01 faili (`*_04jan2023.7z`) nav arhivēti. 2013–2022 stāvokli
+  nevar rekonstruēt no atvērtajiem datiem [N: VMD pēc pieprasījuma nav pārbaudīts].
+- **Lietojums:** pašreizējais MVR derīgs **prognozes kartes maskai** (piem., 2027: risks tikai nogabalos, kuros
+  egle ir sastāvā; izcirtumi / jaunaudzes ārā). Maska ietekmē tikai prognozes attēlošanu, nevis apmācību vai
+  validāciju.
+
+
+## 2.25 7b Latvijas modelis — iepriekšēja reģistrācija (lietotājs, 2026-11-09)
+
+Ierakstīts un iekomitēts **pirms** jebkura 7b modeļa palaišanas. Pēc tam neko nepievieno un neizvēlas pēc testa
+rezultātiem; RM_7b ziņo **visus** šeit uzskaitītos variantus. Hiperparametri un sēkla kā 7a (2026-11-05), nekas
+netiek pielāgots.
+
+**Dati.** Laptopa kopija `C:\Users\varna\server_backup\s2-forest-screening\output\rm6b_latvija\blocks` (205
+bloki, tikai lasīšanai; SHA-256 = servera). Analīzes kopa gadā t: `in_set` = 1 (EFDA traucējums t−5…t−1 ārā).
+
+**Etiķetes.**
+- Galvenais: šūnas ar LVM 620 poligonu **tajā pašā šūnā gadā t−1** (`p620_dist_t1` = 0, t. i., t−1 poligona
+  pārklājums šūnā > 0 pēc 3 × 3 apakššūnām) gadā t ir **ārpus kopas** (ne pozitīvas, ne negatīvas).
+- Jutīgums: bez izslēgšanas (kā 7a).
+- Ziņo izslēgto pozitīvo skaitu pa gadiem (visa Latvija, ne izlase).
+
+**Izlase.** Katrā blokā × gadā × slānī (`p620_dist_t1` = 0 / > 0): visas pozitīvās; negatīvās
+n = min(N, max(10 × pozitīvās, 200)), svars = N / n; sēkla 20261105. Minimums 200 [N, mans papildinājums] —
+lai bloki bez pozitīvajām nedotu dažus negatīvos ar milzu svariem. Tā pati izlase kalpo apmācībai un testam
+(metrikas ar svariem). Galvenais variants izmet slāni `p620_dist_t1` = 0; jutīgums to patur.
+
+**Pazīmes.**
+- A (spiediens): `p620_dist_t1`, `p620_ha500_t1`, `p620_ha2k_t1`, `p620_dist_t23`, `p620_ha500_t23`, `p620_ha2k_t23`.
+- B = A + `hrl_conifer_100m`, `hrl_conifer_share_500m`, `picea_p`, `cut_dist_t13`, `cut_dist_t110`,
+  `edge_s_sw_w_t13`, `years_since_dist` (**bez** `picea_p500`, lēmums 1).
+- C = B + `cwb_z_t1`, `cwb_z_t12`, `tsum_F1_t1`.
+- Jutīgums C_fen = C + `swarming_doy_t1`, `n_filial_t1` (izlidošanas DOY, paaudzes RITY-2 tiešās).
+- B_chm = B + `chm_mean`, `chm_p90`, `chm_gt5` (t ≥ 2020) — tikai pēc CHMv2 pabeigšanas serverī (`chm-latvia`,
+  tikai 30 m agregāti); līdz tam nav ziņots.
+
+**Modeļi.**
+- Bāzlīnijas: nejaušs; −`p620_dist_t1`; −`p620_dist_t23`; **stiprā bāzlīnija LR** = loģistiskā regresija ar
+  log(`p620_dist_t1` + 30) un log(`p620_dist_t23` + 30) (+30 m = 1 šūna, jo attālums var būt 0; attālums
+  ierobežots 5 km), standartizēta, `LogisticRegression(C=1.0, max_iter=1000)`, ar izlases svariem.
+- HGB ar monotoniem ierobežojumiem spiediena pazīmēm (attālums −1, platība +1, pārējās 0): **A_mono, B_mono,
+  C_mono**; parametri kā 7a (lr 0,05, 300 iterācijas, 31 lapa, min 100 lapā, l2 1,0, bez agrās apstāšanās).
+- Jutīgums (i) **vienāds gadu svars**: katra apmācības gada pozitīvo kopējais svars vienāds (negatīvie tajā gadā
+  pārsvaroti ar to pašu koeficientu, tātad izplatība gadā nemainās) — A_mono_yw, C_mono_yw.
+- Jutīgums (ii) **relatīvais spiediens**: `p620_ha*_t1` / Latvijas LVM 620 kopplatība gadā t−1, `p620_ha*_t23` /
+  kopplatība t−2 + t−3 (ha no `LVM_BOJAJUMI` 620, tā pati Wayback kopija); attālumi nemainīti — A_mono_rel,
+  C_mono_rel.
+- Jutīgums (iii) **etiķetes bez izslēgšanas**: visas bāzlīnijas + A_mono, B_mono, C_mono.
+- Jutīgums (iv) C_fen_mono.
+
+**Validācija.**
+- Laikā: apmācība ≤ t−1, tests t, t = 2019…2024 (paplašināms logs).
+- Laiks + telpa: 205 bloki nejauši 5 grupās (sēkla 20261105); šūna testā tikai ar modeli, kas mācīts uz gadiem
+  < t un **citām** grupām. Tikai galvenie modeļi (bāzlīnijas, LR, A_mono, B_mono, C_mono).
+- 95 % CI: klasteru bootstrap pa 20 km blokiem (999 atkārtojumi); pārī salīdzinājumi uz tiem pašiem atkārtojumiem.
+
+**Metrikas (katram gadam).** PR-AUC / pozitīvo daļa; trāpījumi un lift augšējos 5 % un 10 % platības (svari =
+platība). **Galvenā:** tās pašas metrikas jaunajiem perēkļiem (`p620_dist_t1` > 500 m).
+- Pārī: A_mono, B_mono, C_mono − LR; C_mono − B_mono (klimata ieguvums); B_mono − A_mono.
+- Reģioni (aprakstoši): NUTS 2024 3. līmenis = 5 statistiskie reģioni (LV005 Latgale, LV009 Zemgale, LV00A Rīga,
+  LV00B Kurzeme, LV00C Vidzeme; `NUTS_RG_01M_2024_3035_LEVL_3`), šūnas centrs. Metrikas LR un C_mono pa reģioniem ×
+  gadiem. *(Labojums 2026-11-09 pirms jebkura modeļa: sākotnējais teksts kļūdaini minēja LV006/LV007 apvienošanu;
+  NUTS 2024 Latvijā jau ir 5 reģioni [P].)*
+- Nozīmīgums: permutācija testa gadā (PR-AUC kritums ar svariem, 5 atkārtojumi), C_mono, visas un jaunie; klimata
+  pazīmēm atsevišķi — vai Latvijas mērogā kritums > 0 (gadu skaits ar > 0 un vidējais).
+
+**Aprēķins.** Izlase un modeļi laptopā no kopijas. Ja izlase > 8 GB RAM vai > 2 GB diskā — apstājas un jautā.
+CHMv2 serverī fonā (tmux `cds`, viens savienojums palaišanai, pārbaude ne biežāk kā reizi 10 min; ≥ 5 GB brīvi;
+atsākšana pa blokiem; tikai 30 m agregāti).
+
+## 2.26 7c — CHMv2 bez noplūdes (B_chm_clean): iepriekšēja reģistrācija (lietotājs, 2026-11-12)
+
+Ierakstīts un iekomitēts **pirms** B_chm_clean palaišanas. Pēc tam neko nepievieno un neizvēlas pēc testa
+rezultātiem; RM_7c ziņo visu šeit uzskaitīto.
+
+**Kas reģistrācijas brīdī jau ir zināms** (aprakstošie soļi, bez modeļa; `chm-dates`, `chm-leak`):
+- CHMv2 attēlu datumi ir pieejami pa poligoniem flīzē (`metadata/<quadkey>.geojson`, lauks `acq_date`) [P].
+- Visām 17 101 809 analīzes šūnām datums ir zināms; vēlākais attēla gads šūnā ir 2006–2019, neviens ≥ 2020 [P].
+- Tātad noteikums „attēla gads < rindas gads“ gados 2020–2024 neizņem nevienu vērtību: B_chm_clean pazīmes
+  sakrīt ar 7b B_chm pazīmēm, un B_chm_clean_mono rezultātam jāsakrīt ar B_chm_mono (7b §8). Palaidiens to pārbauda.
+- Vienīgais jaunais tests ir pāris B_chm_clean − LR; tā rezultāts reģistrācijas brīdī **nav** rēķināts.
+
+**Šūnas attēla datums.** Šūnas centrs un 8 punkti ±10 m ap to; šūnas datums = **vēlākais** no 9 (30 m agregāts
+jauc visas šūnas apakšpikseļus). Ja kādā no 9 punktiem nav poligona, datums ir nezināms.
+
+**Noplūdes noteikums.** Rindai (šūna, gads y) CHM pazīmes (`chm_mean`, `chm_p90`, `chm_gt5`) paliek tikai tad, ja
+šūnas attēla gads ir zināms un < y; citādi NaN. Noteikums vienāds apmācības un testa rindām. 7b noteikums
+„CHM tikai y ≥ 2020“ paliek spēkā [N, mans papildinājums: lai B_chm_clean no 7b B_chm atšķirtos tikai ar
+noteikuma izņemtajām vērtībām].
+
+**Modeļi (viens palaidiens, `models-latvia --part bchm_clean`).**
+- **B_chm_clean_mono** = B pazīmes (2.25) + CHM pazīmes pēc noplūdes noteikuma; HGB parametri, monotonie
+  ierobežojumi un sēkla kā 2.25.
+- Atsaucei tajā pašā palaidienā: LR (stiprā bāzlīnija, 2.25), B_mono, B_chm_mono (kā 7b; jāatkārto 7b §8 skaitļi —
+  reproducējamības pārbaude, nevis jauns tests).
+
+**Validācija un metrikas** kā 2.25: tā pati 7b izlase (`sample_7b.nc`), galvenās etiķetes (ar izslēgšanu),
+paplašināms logs, testa gadi t = 2021…2024 (kā 7b B_chm); PR-AUC / pozitīvo daļa, trāpījumi augšējos 5 % un 10 %
+platības; 95 % TI ar klasteru bootstrap pa 20 km blokiem (999), pāra starpības uz tiem pašiem atkārtojumiem.
+
+**Pāri (abi ziņoti visiem 4 gadiem).**
+- B_chm_clean_mono − LR;
+- B_chm_clean_mono − B_mono.
+- **Galvenais:** jaunie perēkļi (`p620_dist_t1` > 500 m). Visas šūnas ziņo līdzās, kā 7b.
+
+Nekas cits netiek palaists (nav telpiskās validācijas, jutīgumu, reģionu, permutācijas nozīmīguma).
+
+## 2.27 8a — 2025. gada riska kartes prototips: iepriekšēja reģistrācija (lietotājs, 2026-11-14)
+
+Ierakstīts un iekomitēts **pirms** jebkura 8a aprēķina (pazīmes 2025. gadam, modeļi, karte). Pēc tam neko nepievieno
+un neizvēlas pēc 2025. gada rezultātiem; RM_8a ziņo visu šeit uzskaitīto. Visi aprēķini laptopā (lietotājs:
+serverī neko jaunu nepalaiž).
+
+**Lietotāja lēmumi pēc 7c (2026-11-14).**
+- **B_chm_mono** (spiediens + audze + CHMv2) ir galvenais modelis.
+- Ierobežojumi, kas paliek spēkā:
+  - CHMv2 attēls 15,6 % šūnu ir no 2016. gada vai agrāk (0,7 % no 2006. gada), tātad augstums tur ir novecojis;
+  - B_chm ieguvums pret B_mono pieaug pa gadiem (+0,35 → +0,88 PR-AUC / pozitīvo daļa jaunajos perēkļos) un nav
+    izskaidrots (garāka apmācība ar CHM vai bojājumu koncentrācija augstās audzēs — dati nenošķir);
+  - CHM ir statisks (attēli ≤ 2019) un noveco; prognozei nākotnē tas kļūst vecāks.
+
+**Dati.**
+- Apmācība: 7b izlase (`sample_7b.nc`), gadi 2013–2024, **galvenās etiķetes** (šūnas ar 620 poligonu tajā pašā šūnā
+  gadā t−1 ārā), + CHMv2 30 m agregāti kā 7b (`chm_from_year` 2020; attēli ≤ 2019 < t visiem gadiem ≥ 2020, 7c).
+- Prognozes gads **t = 2025**: pazīmes visām analīzes šūnām (iekšējais bloks ∩ EFDA mežs ∩ LVM zeme, 205 bloki) ar to
+  pašu kodu kā 6b (`features_io.year_rows`), tikai no datiem ≤ 2024: LVM 620 Wayback (2025-04-27), EFDA v3.0
+  (≤ 2024), HRL 2018, Picea 2018–2020, CHMv2. Noplūdes sargs kā 6b: apstājas, ja kāda pazīme lasa gadu ≥ 2025.
+- **2025. gada etiķetes:** LVM 620 poligoni ar `DISTRBYEAR` = 2025 tajā pašā Wayback kopijā — **nepilns gads**,
+  reģistrācijas līdz 2025-04-27 (5 248 poligoni Latvijā). Etiķešu likums kā 6b (3 × 3 apakššūnas / centrs).
+  Šīs reģistrācijas pārsvarā ir ziemā un pavasarī, tātad lielākoties 2024. gada sezonas bojājumi, kas reģistrēti
+  2025. gadā [N]. Vērtējums tāpēc nav pilnā 2025. gada vērtējums; tas tiek skaidri atzīmēts visur.
+- Dzīvajā LVM GEO WMS ir arī vēlākas reģistrācijas, bet tikai kā kartes attēls (8a A punkts); tās **netiek** lietotas.
+
+**Modeļi** (fit vienreiz uz visiem gadiem 2013–2024; parametri, monotonie ierobežojumi un sēkla kā 2.25):
+- **B_chm_mono** (galvenais);
+- **LR** — stiprā bāzlīnija (log attālumi līdz 620 t−1 un t−2..t−3).
+
+**Vērtēšana 2025** (kā 2.25):
+- testa izlase no 2025. gada rindām ar to pašu likumu kā 7b (bloks × slānis `p620_dist_t1` = 0 / > 0; visas
+  pozitīvās, negatīvās min(N, max(10 × pozitīvās, 200)), svars N / n), sēkla 20261105 + 2025 [N]; galvenās etiķetes
+  (slānis `p620_dist_t1` = 0 ārā), `in_set` = 1;
+- metrikas: PR-AUC / pozitīvo daļa, trāpījumi un lift augšējos 5 % un 10 % platības; **galvenā — jaunie perēkļi**
+  (`p620_dist_t1` > 500 m), līdzās visas šūnas;
+- 95 % TI: klasteru bootstrap pa 20 km blokiem, 999; pāris **B_chm_mono − LR** uz tiem pašiem atkārtojumiem.
+
+**Karte 2025.**
+- Vērtētās šūnas: visas analīzes šūnas 2025 ar `in_set` = 1 un `p620_dist_t1` > 0 (tās pašas, ko modelis vērtē).
+  Pārējās kartē ir atsevišķas klases, nevis risks:
+  - „620 poligons šajā šūnā 2024“ (`p620_dist_t1` = 0 — esošs perēklis, galvenais modelis to nevērtē);
+  - „EFDA traucējums 2020–2024“ (`in_set` = 0, nesen cirsts / traucēts).
+- Riska klases pēc B_chm_mono varbūtības procentiles **starp visām vērtētajām šūnām Latvijā** (katra šūna 30 m, tātad
+  procentile = platības daļa): augšējie 1 %, 1–5 %, 5–10 %, pārējie.
+- Izvade (nav git): GeoTIFF EPSG:3035 uz EFDA 30 m režģa — 1. kanāls klase (uint8), 2. kanāls procentile × 100
+  (uint16).
+- **Agregāts pa MVR nogabaliem:** pašreizējais MVR (data.gov.lv 2026-10) **tikai kā maska**, ne kā pazīme
+  (2.24). Šūna pieder nogabalam pēc centra. Masku sliekšņi ir mani [N]:
+  - mežaudze (`ZKAT` = 10);
+  - egle sastāvā ≥ 4/10 (`s10–s14` ∈ {3, 15}, summa `k10–k14`);
+  - valdošās sugas vecums `A10` ≥ 40 gadi.
+- Katram maskas nogabalam uz LVM zemes: vērtēto šūnu skaits, vidējā varbūtība, vidējā procentile, augšējo 10 % šūnu
+  daļa; klase pēc vidējās procentiles ar tiem pašiem sliekšņiem. GeoPackage (nav git).
+- Maskas atruna: MVR ir pēc 2025. gada sanitārajām cirtēm, tāpēc nogabali, kas 2025.–2026. gadā nocirsti bojājuma
+  dēļ, maskā var trūkt. Tas ietekmē tikai attēlojumu, ne vērtējumu (vērtējums ir uz 30 m šūnām bez maskas).
+- **PNG:**
+  1. visa Latvija — riska klases;
+  2. tuvplāns — riska klases un 2025. gada 620 poligoni virsū;
+  3. tas pats tuvplāns — nogabalu vidējā procentile.
+  Tuvplāna izvēles likums (iepriekš, lai neizvēlētos pēc izskata): 20 km bloks ar visvairāk 2025. gada pozitīvajām
+  jauno perēkļu šūnām [N].
+
+**Nav darīts 8a:** 2026./2027. gada karte (tikai plāns), jauni modeļi vai varianti, sliekšņu pielāgošana pēc 2025.
+gada rezultātiem.
+
+## 2.28 8b — s2forest cirtes kā EFDA aizstājējs 2025–2026: iepriekšēja reģistrācija (lietotājs, 2026-11-30)
+
+Ierakstīts un iekomitēts **pirms** jebkura 8b aprēķina. Pēc tam neko nepievieno un neizvēlas pēc rezultātiem; RM_8b
+ziņo visu šeit uzskaitīto.
+
+**Lietotāja lēmums (2026-11-30): 1. variants.**
+- Tikai esošie s2forest v0.2 rezultāti AOI 3 (5b, `output/lvm5b_riga_<g>`; LKS-92 505–510 × 285–290 km, pilota blokā).
+- 0 lejupielāžu, **nevienas jaunas s2forest palaišanas**, iesaldētās v0.2 parametri nemainās.
+- Pilns pilota bloks (2.–3. variants) ir tikai novērtējums RM_8b secinājumā.
+
+**Dati.**
+- s2forest: poligoni `type` = `cut` (visi statusi) no `vectors/suspects.gpkg`, monitoringa gadi 2022, 2023, 2024
+  (2025 tikai ±1 recall pārbaudei 2024. gadam). Analizētā meža maska: `rasters/forest_mask.tif` kods 1
+  (HRL DLT 2018 skujkoki, bez zema NDVI / ceļu / augstas amplitūdas pikseļiem), tā paša monitoringa gada.
+- EFDA v3.0 (kā 6b–8a): `disturbance_agent` klase 3 (cirte) pa gadiem, meža zemes lietojuma maska.
+- Režģis: EFDA 30 m (EPSG:3035). Šūna ir s2forest cirte, ja poligons sedz šūnas centru (kā 6b etiķetēm). Šūna ir
+  s2forest maskā, ja 10 m maskas pikselis šūnas centrā ir kods 1 [N]. AOI šūnas: centrs AOI iekšpusē.
+
+**B — sakritība ar EFDA klasi 3, gadi y = 2022, 2023, 2024.** Divas kopas:
+- **(a) galvenā:** AOI ∩ EFDA mežs ∩ s2forest analizētā maska (gada y maska);
+- **(b):** AOI ∩ EFDA mežs (viss mežs). Papildus: kāda daļa no EFDA klases 3 platības ir ārpus s2forest maskas,
+  sadalīta pēc maskas koda (0 nav HRL skujkoku, 2 zems NDVI, 3 nav datu, 4 ceļa josla, 5 augsta amplitūda).
+
+Metrikas šūnās (S_y = s2forest cirtes gada y, E_y = EFDA 3 gadā y, abas kopas iekšpusē):
+- nobīde 0: precision = |S_y ∩ E_y| / |S_y|, recall = |S_y ∩ E_y| / |E_y|, IoU = |S_y ∩ E_y| / |S_y ∪ E_y|;
+- nobīde −1 un +1 atsevišķi: precision S_y pret E_{y−1} un E_{y+1}, recall E_y pret S_{y−1} un S_{y+1};
+- **±1 tolerance:** precision = |S_y ∩ (E_{y−1} ∪ E_y ∪ E_{y+1})| / |S_y|, recall = |E_y ∩ (S_{y−1} ∪ S_y ∪ S_{y+1})| / |E_y|.
+  Trūkst: EFDA 2025 (v3.0 beidzas 2024) un s2forest 2021; šie gadi tolerancē netiek lietoti, un tas ir atzīmēts tabulā;
+- kopā 2022–2024: gadu skaitu summa (mikrovidējais) un IoU visu trīs gadu apvienojumiem (bez gada).
+
+**Pēc izmēra** (< 0,5 ha, 0,5–2 ha, > 2 ha):
+- precision pēc s2forest poligona platības (`area_ha`);
+- recall pēc EFDA klases 3 lauka platības (8-savienoti gada y šūnu komponenti × 0,09 ha, mērīti pilnajā logā ap
+  AOI, ieskaitītas tikai AOI šūnas);
+- papildus objektu līmenī: poligonu daļa, kam ir ≥ 1 EFDA 3 šūna (±1), un EFDA lauku daļa, kam ir ≥ 1 s2forest šūna (±1);
+- ziņo, cik poligonu centra likums nedod nevienu šūnu.
+
+**C — jutīgums, t = 2024.**
+- Šūnas: analīzes kopa (EFDA mežs ∩ LVM zeme) AOI **iekšējā daļā** — centrs ≥ 500 m no AOI malas
+  (LKS-92 505,5–509,5 × 285,5–289,5 km).
+- **Ja paliek < 2 000 šūnu, C nedara, tikai ziņo skaitu** (lietotājs).
+- Pazīmes, kas mainās: `cut_dist_t13`, `cut_dist_t110`, `edge_s_sw_w_t13` (EFDA 3 → s2forest cut).
+  Visas pārējās pazīmes, `years_since_dist` un `in_set` paliek no EFDA [N]: īstā 2026. gada lietojumā tās arī
+  būtu jāaizstāj; šeit tas netiek pārbaudīts.
+- Gadu atbilstība: EFDA gads y ↔ s2forest monitoringa gads y (nobīde 0, neatkarīgi no B rezultāta). Pamatojums:
+  prognozei pavasarī t ir pieejams tikai monitoringa gads t−1 [N].
+- Ārpus AOI abās versijās paliek EFDA, lai AOI mala nemaina attālumus.
+- **Scenāriji:**
+  - **S1** („2026. gada situācija“: aizstāts t−1 = 2023);
+  - **S2** („2027. gada situācija“: aizstāti 2022 un 2023; 2021 un vecāki paliek EFDA).
+- Katram scenārijam divi veidi:
+  - **reālais** (galvenais): AOI iekšpusē aizstātajos gados EFDA 3 izņem pilnībā, cirtes ir tikai s2forest — arī
+    ārpus skujkoku maskas cirtes vairs nav;
+  - **maska** (diagnostika): s2forest tikai s2forest maskā, ārpus tās EFDA paliek. Tas nodala noteikšanas kvalitāti
+    no maskas pārklājuma.
+- **Modelis:** B_chm_mono, fit kā 8a ar `forecast` likumu (7b izlase, galvenās etiķetes, gadi < 2024, CHMv2 no 2020,
+  7b parametri, sēkla, monotonie ierobežojumi). Vērtē šūnas ar `in_set` = 1 un `p620_dist_t1` > 0.
+- **Riska klases:** sliekšņi ir Latvijas 2024. gada augšējie 1 / 5 / 10 % pēc oriģinālā (EFDA) B_chm_mono, novērtēti
+  kā svērtā kvantile 7b izlases 2024. gada rindās (`same_t1` = 0, svars `w`) [N]. Abām versijām sliekšņi ir tie paši.
+- **Ziņo:**
+  - pazīmēm: mainīto šūnu daļa, mediāna |Δ| mainītajās, daļa ar |Δ| > 100 m, `edge` 0→1 un 1→0;
+  - varbūtībai: Spīrmena korelācija un mediāna p_s / p_o;
+  - klasēm: **galvenais skaitlis** — šūnu daļa, kas maina klasi starp šūnām, kas kādā no versijām ir augšējos 10 %
+    (klase 1–3); līdzās: šūnas, kas ieiet augšējos 10 % / iziet no tiem, un pilna 4 × 4 klašu pārejas tabula.
+- Apraksts, bez TI: viens AOI, viens gads.
+
+**D — secinājums** (tikai novērtējums, bez jauniem aprēķiniem):
+- vai sakritība skujkoku mežā ir pietiekama, lai 2. vai 3. variants būtu vērts — konkrēts ieteikums ar laiku;
+- ko darīt ar lapu koku un jaukto mežu cirtēm 2025–2026 — iespējas bez aprēķina;
+- Latvijas izmaksu novērtējums (laiks, dati), lineāri pēc AOI 3 [N].
+
+**Nav darīts 8b:** jaunas s2forest palaišanas, parametru maiņa, sliekšņu vai gadu nobīdes pielāgošana pēc rezultātiem.
