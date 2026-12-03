@@ -294,3 +294,7 @@ pārbaudītas].
 
 - Tikai jau esošie dati: EFDA v3.0.0 (pārrēķins pa 20 km blokiem), 7b izlase, CHMv2 agregāti. Jaunu avotu un
   lejupielāžu nav.
+
+## 9a posms — CHM ablācija (2026-12-03)
+
+- Tikai jau esošie dati: 7b izlase, CHMv2 agregāti un attēlu datumi (7c `chm-dates`). Jaunu avotu un lejupielāžu nav.

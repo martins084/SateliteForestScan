@@ -2835,3 +2835,118 @@ def cut_importance(config: Path = ConfigArg,
     typer.echo(pair[["year", "subset", "variant", "d_ap_ratio", "d_ap_ratio_lo", "d_ap_ratio_hi", "d_hit10", "d_hit10_lo", "d_hit10_hi"]].round(4).to_string(index=False))
     typer.echo(json.dumps({k: info[k] for k in ("decision", "repro_7b", "seconds")}, indent=1))
     _metadata(cfg, "cut_importance", {k: info[k] for k in ("test_years", "n_boot", "decision", "seconds")})
+
+
+@app.command("chm-ablation")
+def chm_ablation(config: Path = ConfigArg,
+                 n_jobs: int = typer.Option(6, help="parallel bootstrap evaluations"),
+                 n_boot: int = typer.Option(0, help="override n_boot (smoke test only)"),
+                 years: str = typer.Option("2021,2022,2023,2024", help="test years (PLANS 2.30: 2021-2024)")):
+    """Stage 9a (user 2026-12-03; PLANS 2.30; laptop, no downloads): is the B_chm_mono gain CHM or the era indicator
+    (CHM NaN before 2020)? On the 7b sample with the 7b hyper-parameters, per test year: B_mono, B_chm_mono (7b
+    reference); (i) B_era_mono = B + era (year >= 2020); (ii) B_mono_20 / B_chm_mono_20 trained on 2020 <= year < t
+    only; (iii) B_chm_imp_mono = CHM of the cell also before 2020. Paired differences on the same cluster-bootstrap
+    replicates; decision rule: (ii) and (iii) new-focus top-10 % hits CI lower > 0 in >= 3 of 4 years."""
+    import time
+
+    import xarray as xr
+    from joblib import Parallel, delayed
+
+    from . import models as M
+    from . import viz
+
+    t_start = time.time()
+    cfg = load_config(config)
+    mc = cfg.models
+    tdir, fdir = cfg.run_dir / "tables", cfg.run_dir / "figures"
+    for p in (tdir, fdir):
+        p.mkdir(parents=True, exist_ok=True)
+    nb = n_boot or mc.n_boot
+    test_years = [int(y) for y in years.split(",")]
+    y0 = cfg.features.chm_from_year
+    with xr.open_dataset(mc.sample, engine="h5netcdf") as ds:
+        d = ds.to_dataframe().reset_index(drop=True)
+    chm = pd.concat([xr.open_dataset(f, engine="h5netcdf").to_dataframe() for f in sorted(Path(mc.chm_dir).glob("chm_*.nc"))])
+    d = d.merge(chm.drop_duplicates("cell_id"), on="cell_id", how="left")      # merge keeps the row order of d
+    del chm
+    for c in M.CHM:
+        d[c + "_imp"] = d[c]                                                   # (iii): the same measurement every year
+        d.loc[d["year"] < y0, c] = np.nan                                      # 7b rule
+    d["era"] = (d["year"] >= y0).astype(np.float32)                            # (i)
+    d = d.merge(_chm_years(mc)[["cell_id", "chm_year"]], on="cell_id", how="left")
+    d["new"] = d["p620_dist_t1"] > mc.new_focus_m
+    dl = d[d["same_t1"] == 0].reset_index(drop=True)
+    del d
+    acc = {"metrics": [], "paired": [], "sizes": []}
+    subsets = {"visi": None, "jaunie": "new"}
+    for t in test_years:
+        t0 = time.time()
+        test = dl[dl["year"] == t].reset_index(drop=True)
+        pool = dl[dl["year"] < t]
+        pool20 = pool[pool["year"] >= y0]
+        y, g, w = test["label"].to_numpy(), test["block"].to_numpy(), test["w"].to_numpy(np.float64)
+        has = pool[M.CHM_IMP[0]].notna().to_numpy()
+        cy = pool["chm_year"].fillna(0).to_numpy()
+        acc["sizes"].append({"year": t, "train_rows": len(pool), "train_pos": int(pool["label"].sum()),
+                             "train20_rows": len(pool20), "train20_pos": int(pool20["label"].sum()),
+                             "test_rows": len(test), "test_pos": int(y.sum()),
+                             "test_new_pos": int(test.loc[test["new"], "label"].sum()), "blocks": int(test["block"].nunique()),
+                             "train_chm_rows": int(has.sum()),
+                             "train_chm_image_ge_row_year": int((has & (cy >= pool["year"].to_numpy())).sum()),
+                             "train_chm_image_unknown": int((has & (cy == 0)).sum()),
+                             "test_chm_image_ge_row_year": int((test[M.CHM[0]].notna() & (test["chm_year"].fillna(0) >= t)).sum())})
+        scores, fitinfo = {}, {}
+        for v, feats in M.VARIANTS9A.items():
+            m = M.fit(pool20 if v.endswith("_20") else pool, feats, mc.hgb, mc.seed, M.MONO7B)
+            scores[v] = M.score(m, test)
+            fitinfo[v] = m.feats_
+        tasks = []
+        for v, s in scores.items():
+            for sub, col in subsets.items():
+                mk = np.ones(len(test), bool) if col is None else test[col].to_numpy()
+                tasks.append(({"year": t, "subset": sub, "model": v}, "ev", (y[mk], s[mk], None, g[mk], w[mk])))
+        for pn, (a, b) in M.PAIRS9A.items():
+            for sub, col in subsets.items():
+                mk = np.ones(len(test), bool) if col is None else test[col].to_numpy()
+                tasks.append(({"year": t, "subset": sub, "pair": pn, "base": a, "model": b}, "pd",
+                              (y[mk], scores[a][mk], scores[b][mk], g[mk], w[mk])))
+
+        def one(kind, yy, a, bb, gg, ww):
+            return M.evaluate(yy, a, gg, nb, mc.seed + t, ww) if kind == "ev" else M.paired_diff(yy, a, bb, gg, nb, mc.seed + t, w=ww)
+        res = Parallel(n_jobs=n_jobs)(delayed(one)(k, *p) for _, k, p in tasks)
+        for (keys, kind, _), r in zip(tasks, res):
+            acc["metrics" if kind == "ev" else "paired"].append(keys | r)
+        for k, v in acc.items():
+            out = tdir / f"rm9a_{k}.csv"
+            pd.DataFrame(v).round(6).to_csv(out.with_suffix(".part"), index=False)
+            out.with_suffix(".part").replace(out)
+        typer.echo(f"test {t}: {time.time() - t0:.0f} s; feats {json.dumps({k: len(f) for k, f in fitinfo.items()})}")
+    pair = pd.DataFrame(acc["paired"])
+    met = pd.DataFrame(acc["metrics"])
+    decision = {"hit10": M.chm_rule(pair, "d_hit10"), "ap_ratio": M.chm_rule(pair, "d_ap_ratio")}
+    # --- reproduction of the 7b B_mono / B_chm_mono metrics and of the 7b pair
+    repro = {}
+    ref, refp = Path(mc.sample).parent / "rm7b_metrics_bchm.csv", Path(mc.sample).parent / "rm7b_paired_bchm.csv"
+    if ref.exists() and refp.exists():
+        r7, p7 = pd.read_csv(ref), pd.read_csv(refp)
+        r7 = r7[r7["labels"] == "izsl"]
+        mx = 0.0
+        for t in test_years:
+            for sub in subsets:
+                for v in ("B_mono", "B_chm_mono"):
+                    a = met[(met["model"] == v) & (met["year"] == t) & (met["subset"] == sub)].iloc[0]
+                    b = r7[(r7["model"] == v) & (r7["year"] == t) & (r7["subset"] == sub)]
+                    if len(b):
+                        mx = max(mx, *(abs(float(a[k]) - float(b.iloc[0][k])) for k in ("ap_ratio", "hit10", "hit5")))
+                a = pair[(pair["pair"] == "7b") & (pair["year"] == t) & (pair["subset"] == sub)].iloc[0]
+                b = p7[(p7["year"] == t) & (p7["subset"] == sub)]
+                if len(b):
+                    mx = max(mx, *(abs(float(a[k]) - float(b.iloc[0][k])) for k in ("d_hit10", "d_hit10_lo", "d_hit10_hi", "d_ap_ratio")))
+        repro = {"max_abs_diff_vs_7b": mx}
+    fig = viz.chm_ablation(pair, fdir / "rm9a_chm_ablacija.png")
+    info = {"test_years": test_years, "n_boot": nb, "decision": decision, "repro_7b": repro, "variants": M.VARIANTS9A,
+            "pairs": M.PAIRS9A, "chm_from_year": y0, "seconds": round(time.time() - t_start, 1), "figure": str(fig)}
+    (tdir / "rm9a_info.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+    typer.echo(pair[["year", "subset", "pair", "d_ap_ratio", "d_ap_ratio_lo", "d_ap_ratio_hi", "d_hit10", "d_hit10_lo", "d_hit10_hi"]].round(4).to_string(index=False))
+    typer.echo(json.dumps({k: info[k] for k in ("decision", "repro_7b", "seconds")}, indent=1))
+    _metadata(cfg, "chm_ablation", {k: info[k] for k in ("test_years", "n_boot", "decision", "seconds")})

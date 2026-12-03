@@ -261,3 +261,22 @@ def risk_classes(p: np.ndarray, in_set: np.ndarray, same_t1: np.ndarray) -> tupl
     cls = np.select([~sc & (np.asarray(in_set) == 0), ~sc & (np.asarray(same_t1) == 1), pct >= 99, pct >= 95, pct >= 90],
                     [6, 5, 1, 2, 3], default=4).astype(np.uint8)
     return pct, cls
+
+
+# --- stage 9a (user 2026-12-03; PLANS 2.30): CHM ablation -------------------------------------------------------
+
+CHM_IMP = [c + "_imp" for c in CHM]
+VARIANTS9A = {"B_mono": PRESSURE + STAND7B, "B_chm_mono": PRESSURE + STAND7B + CHM,
+              "B_era_mono": PRESSURE + STAND7B + ["era"],                       # (i) era indicator, no CHM
+              "B_mono_20": PRESSURE + STAND7B, "B_chm_mono_20": PRESSURE + STAND7B + CHM,   # (ii) trained on 2020+
+              "B_chm_imp_mono": PRESSURE + STAND7B + CHM_IMP}                  # (iii) CHM also before 2020
+PAIRS9A = {"7b": ("B_mono", "B_chm_mono"), "i_era": ("B_mono", "B_era_mono"), "i_chm_vs_era": ("B_era_mono", "B_chm_mono"),
+           "ii": ("B_mono_20", "B_chm_mono_20"), "iii": ("B_mono", "B_chm_imp_mono")}
+
+
+def chm_rule(pair: pd.DataFrame, metric: str = "d_hit10", variants=("ii", "iii"), min_years: int = 3) -> dict:
+    """PLANS 2.30: a test year counts for a variant if the new-focus pair B_chm - B has CI lower bound > 0; the CHM
+    gain is real if EVERY variant in `variants` counts in >= min_years years."""
+    r = pair[pair["subset"] == "jaunie"]
+    years = {v: sorted(r.loc[(r["pair"] == v) & (r[f"{metric}_lo"] > 0), "year"].astype(int).tolist()) for v in variants}
+    return {"metric": metric, "years_counting": years, "chm_gain_real": all(len(y) >= min_years for y in years.values())}

@@ -1092,3 +1092,35 @@ def cut_importance(pair: pd.DataFrame, path: Path) -> Path:
     fig.savefig(path, dpi=150)
     plt.close(fig)
     return path
+
+
+def chm_ablation(pair: pd.DataFrame, path: Path) -> Path:
+    """Stage 9a: paired differences B_chm - B (and the era pairs) with 95 % CI, new foci (left) and all cells (right);
+    rows: PR-AUC / prevalence and top-10 % hits (pp). Test years as shades of one hue (ordinal)."""
+    names = {"7b": "7b: B_chm − B\n(CHM NaN < 2020)", "i_era": "(i) B+era − B\n(bez CHM)",
+             "i_chm_vs_era": "(i) B_chm − B+era", "ii": "(ii) B_chm − B\n(apmācība ≥ 2020)",
+             "iii": "(iii) B_chm − B\n(CHM arī < 2020)"}
+    order = [p for p in names if p in set(pair["pair"])]
+    years = sorted(pair["year"].unique())
+    shades = ["#a9c8ee", "#6aa2e3", "#2a78d6", "#174a8c"][-len(years):]
+    fig, axes = plt.subplots(2, 2, figsize=(12, 7), sharex=True)
+    for j, (sub, st) in enumerate((("jaunie", "jaunie perēkļi (galvenā kopa)"), ("visi", "visas šūnas"))):
+        for i, (m, k, lab) in enumerate((("d_ap_ratio", 1, "Δ PR-AUC / pozitīvo daļa"), ("d_hit10", 100, "Δ trāpījumi augšējos 10 %, pp"))):
+            ax = axes[i, j]
+            ax.axhline(0, color=INK2, lw=1)
+            for yi, yv in enumerate(years):
+                g = pair[(pair["subset"] == sub) & (pair["year"] == yv)].set_index("pair").reindex(order)
+                x = np.arange(len(order)) + (yi - (len(years) - 1) / 2) * 0.15
+                v, lo, hi = g[m].to_numpy() * k, g[f"{m}_lo"].to_numpy() * k, g[f"{m}_hi"].to_numpy() * k
+                ax.errorbar(x, v, yerr=[v - lo, hi - v], fmt="o", ms=6, color=shades[yi], ecolor=shades[yi], elinewidth=2,
+                            capsize=0, label=str(yv), mec=SURF, mew=1)
+            ax.set_xticks(range(len(order)), [names[p] for p in order], fontsize=7.5)
+            ax.set_ylabel(lab, fontsize=8.5)
+            if i == 0:
+                ax.set_title(st, fontsize=9.5)
+    axes[0, 0].legend(title="testa gads", fontsize=8, title_fontsize=8, loc="upper left", ncol=2)
+    fig.suptitle("9a: CHM ablācija — pāra starpības ar 95 % TI pa 20 km blokiem (7b izlase)", fontsize=10, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
