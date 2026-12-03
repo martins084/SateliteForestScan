@@ -927,3 +927,59 @@ ziņo visu šeit uzskaitīto. Tikai laptopā, 0 lejupielāžu.
 
 **Nav darīts 8c:** jauni modeļi vai hiperparametri, citi testa gadi, sliekšņa maiņa pēc rezultātiem, s2forest
 palaišanas.
+
+## 2.30 9a — CHM ablācija (vai B_chm_mono ieguvums ir CHM, nevis laikmeta indikators): iepriekšēja reģistrācija (lietotājs, 2026-12-03)
+
+Ierakstīts un iekomitēts **pirms** jebkura 9a aprēķina. Pēc tam neko nepievieno un neizvēlas pēc rezultātiem; RM_9a
+ziņo visu šeit uzskaitīto. Tikai laptopā, 0 lejupielāžu.
+
+**Kāpēc (ārējā review 2026-12-01, lietotājs apstiprinājis).** 7b B_chm_mono CHM pazīmes pirms 2020 ir NaN, pēc tam —
+vērtība. HGB NaN apstrādā kā atsevišķu zaru, tātad „CHM ir / nav“ = `year ≥ 2020`: modelis var mācīties 2020+ gadus
+atsevišķi, un daļa 7b ieguvuma (B_chm − B_mono jaunajos perēkļos +1,9…+6,6 pp augšējos 10 %) var būt laikmeta, nevis
+CHM ieguvums. CHMv2 attēli visām šūnām ir 2006–2019 (7c [P]), tātad CHM ir viens un tas pats mērījums visiem gadiem.
+
+**Dati un modelis** (kā 7b / 7c / 8c, nekas nemainās): 7b izlase `sample_7b.nc` (rindas, svari `w`, galvenās etiķetes
+`same_t1` = 0, 20 km bloki); CHMv2 30 m kā 7b; HGB hiperparametri, sēkla, monotonie ierobežojumi tikai spiediena
+pazīmēm (`MONO7B`); testa gadi **t = 2021, 2022, 2023, 2024**; paplašināmais logs (apmācība uz izlases gadiem < t),
+ja variants nenosaka citādi.
+
+**Modeļi katrā testa gadā (vienā palaidienā).**
+- **Atsauce (7b):** B_mono; B_chm_mono (CHM NaN pirms 2020). Jāatkārto 7b `rm7b_metrics_bchm.csv` / `rm7b_paired_bchm.csv`
+  — reproducējamības pārbaude, ne jauns tests.
+- **(i) B_era_mono** = B_mono pazīmes + `era` = 1, ja rindas gads ≥ 2020, citādi 0 (bez monotonā ierobežojuma).
+  Bez CHM. Testa gados 2021–2024 `era` = 1 visām testa rindām.
+- **(ii) B_mono_20, B_chm_mono_20** = B_mono un B_chm_mono, apmācīti **tikai** uz izlases rindām ar 2020 ≤ gads < t
+  (2021. gadam — tikai 2020). Šajā kopā CHM nav NaN (izņemot šūnas bez CHM vērtības), tātad laikmeta signāla nav.
+- **(iii) B_chm_imp_mono** = B_chm_mono pazīmes, bet CHM **arī pirms 2020** = tās pašas šūnas CHM vērtība
+  (nav NaN), paplašināmais logs no 2013. [N] Apmācības rindām pirms attēla gada CHM ir „no nākotnes“ (piem., 2015. gada
+  rinda, 2018. gada attēls). Tas var traucēt mācīties, bet testa rindās 2021–2024 attēls vienmēr ir agrāks par
+  rindas gadu, tātad testa metrikas paliek godīgas. Kā aprakstošu skaitli ziņo apmācības rindu daļu ar attēla gadu
+  ≥ rindas gadu (no 7c `chm-dates`).
+
+**Pāri** (uz tiem pašiem bootstrap atkārtojumiem, sēkla `seed` + t kā 7b):
+- 7b atsauce: B_chm_mono − B_mono;
+- (i): B_era_mono − B_mono (cik dod laikmeta indikators viens pats) un B_chm_mono − B_era_mono (CHM virs laikmeta);
+- (ii): B_chm_mono_20 − B_mono_20;
+- (iii): B_chm_imp_mono − B_mono.
+
+**Vērtēšana** (kā 7b): testa izlase gadā t ar svariem; **PR-AUC / pozitīvo daļa** un **trāpījumi augšējos 10 %**
+platības (līdzās augšējie 5 %); kopas: **jaunie perēkļi** (`p620_dist_t1` > 500 m) — galvenā, visas šūnas — līdzās;
+95 % TI — klasteru bootstrap pa 20 km blokiem, 999 atkārtojumi.
+
+**Iepriekš noteikts lēmuma likums (lietotājs; precizējums [N]):**
+- gads „skaitās“ variantam, ja B_chm − B **jauno perēkļu trāpījumos augšējos 10 %** ir ar 95 % TI apakšējo robežu
+  **> 0** (TI neietver 0 un ieguvums pozitīvs) [N: trāpījumi augšējos 10 % kā galvenā metrika, tāpat kā 8c;
+  „TI neietver 0“ nozīmē ieguvumu, ne zaudējumu];
+- ja **gan (ii), gan (iii)** gads skaitās **vismaz 3 no 4** testa gadiem → CHM ieguvums ir īsts, B_chm_mono paliek
+  galvenais;
+- citādi → **B_mono paliek galvenais**, un RM_7b / 7c / 8a skaitļi (un 8c, kas izmantoja B_chm_mono) jāpārskata.
+- To pašu likumu ziņo arī ar PR-AUC / pozitīvo daļa (aprakstoši). Ja tas dod citu secinājumu nekā trāpījumi, RM_9a
+  to skaidri norāda, bet lēmums balstās uz trāpījumiem.
+- (i) ir aprakstošs: ja B_era_mono − B_mono ir tuvu 7b B_chm_mono − B_mono, 7b ieguvums lielākoties ir laikmets.
+
+**Blakus pārbaude (review):** `models-latvia --resume` neielādē saglabāto reģionu tabulu, tāpēc atsākts palaidiens
+pārrakstītu `rm7b_regions.csv` tikai ar jaunajiem gadiem. Esošajā `rm7b_regions.csv` ir visi 6 gadi (2019–2024, katrā
+20 rindas) [P, pārbaudīts 2026-12-03] — kļūda ir latenta, rezultātus neietekmēja. Labojums — 9. posma D daļā.
+
+**Nav darīts 9a:** citi hiperparametri, citi testa gadi, CHM datuma noteikuma (7c) maiņa, sliekšņa maiņa pēc
+rezultātiem, jauni dati.
